@@ -1,17 +1,33 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsOptional, IsNumber, IsDateString } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsNumber,
+  IsDateString,
+  IsIn,
+  IsPositive,
+  Min,
+  MaxLength,
+} from 'class-validator';
+import { PAYMENT_TYPES } from '../../../common/domain';
 
 export class CreatePaymentDto {
-  @ApiProperty({ example: 'OUTBOUND', enum: ['INBOUND', 'OUTBOUND'] })
-  @IsString()
+  @ApiProperty({ example: 'OUTBOUND', enum: PAYMENT_TYPES })
+  @IsIn(PAYMENT_TYPES)
   type: string;
 
-  @ApiProperty({ example: 'PIX', enum: ['CASH', 'PIX', 'BOLETO', 'CARD', 'TRANSFER'] })
+  @ApiProperty({
+    example: 'PIX',
+    description:
+      'PIX, DINHEIRO, BOLETO, CARTAO_CREDITO, CARTAO_DEBITO, TRANSFERENCIA, CHEQUE, PEDIDO...',
+  })
   @IsString()
+  @MaxLength(40)
   method: string;
 
-  @ApiProperty({ example: 100.00 })
+  @ApiProperty({ example: 100.0 })
   @IsNumber()
+  @IsPositive()
   amount: number;
 
   @ApiProperty({ example: 'Pagamento de fornecedor', required: false })
@@ -34,23 +50,26 @@ export class CreatePaymentDto {
   @IsDateString()
   dueDate?: string;
 
+  @ApiProperty({
+    example: '2024-12-31',
+    required: false,
+    nullable: true,
+    description: 'Vazio/null = em aberto',
+  })
+  @IsOptional()
+  @IsDateString()
+  paidAt?: string | null;
+
   @ApiProperty({ example: 0, default: 0 })
   @IsOptional()
   @IsNumber()
+  @Min(0)
   fees?: number;
-
-  @ApiProperty({ example: 'company-id' })
-  @IsString()
-  companyId: string;
 
   @ApiProperty({ example: 'partner-id', required: false })
   @IsOptional()
   @IsString()
   partnerId?: string;
-
-  @ApiProperty({ example: 'user-id' })
-  @IsString()
-  userId: string;
 
   @ApiProperty({ example: 'invoice-id', required: false })
   @IsOptional()
@@ -62,4 +81,3 @@ export class CreatePaymentDto {
   @IsString()
   bankAccountId?: string;
 }
-

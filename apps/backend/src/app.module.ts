@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { ThrottlerModule } from '@nestjs/throttler';
-import { BullModule } from '@nestjs/bull';
-import { ScheduleModule } from '@nestjs/schedule';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+
+import { validateEnv } from './config/env.validation';
 
 // Core modules
 import { DatabaseModule } from './database/database.module';
@@ -20,6 +21,7 @@ import { InvoicesModule } from './modules/invoices/invoices.module';
 import { FinancialModule } from './modules/financial/financial.module';
 import { FiscalModule } from './modules/fiscal/fiscal.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { BackupModule } from './modules/backup/backup.module';
 
 // Common modules
 import { CommonModule } from './common/common.module';
@@ -27,45 +29,23 @@ import { HealthModule } from './health/health.module';
 
 @Module({
   imports: [
-    // Configuration
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env.local', '.env'],
+      validate: validateEnv,
     }),
 
-    // Rate limiting
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000, // 1 minute
-        limit: 100, // 100 requests per minute
-      },
-    ]),
+    // Global rate limit: 100 requests/minute per IP. Auth routes use a stricter @Throttle.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
 
-    // Job queue
-    BullModule.forRoot({
-      redis: {
-        host: process.env.REDIS_HOST || 'localhost',
-        port: parseInt(process.env.REDIS_PORT) || 6379,
-        password: process.env.REDIS_PASSWORD,
-      },
-    }),
-
-    // Scheduling
-    ScheduleModule.forRoot(),
-
-    // Database
     DatabaseModule,
-
-    // Common
     CommonModule,
     HealthModule,
 
-    // Core modules
     AuthModule,
     UsersModule,
     CompaniesModule,
 
-    // Business modules
     ProductsModule,
     InventoryModule,
     WarehousesModule,
@@ -75,7 +55,8 @@ import { HealthModule } from './health/health.module';
     FinancialModule,
     FiscalModule,
     ReportsModule,
+    BackupModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}
-

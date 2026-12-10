@@ -1,10 +1,34 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Put,
+  Param,
+  Delete,
+  UseGuards,
+  Query,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 
-import { FinancialService } from './financial.service';
+import { FinancialService, PaymentFilters } from './financial.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { UpdatePaymentDto } from './dto/update-payment.dto';
+import { ApproveNotificationDto } from './dto/approve-notification.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import {
+  AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
+import { parseDateQuery } from '../../common/query';
 
 @ApiTags('Financial')
 @Controller('financial')
@@ -16,84 +40,113 @@ export class FinancialController {
   @Post('payments')
   @ApiOperation({ summary: 'Criar novo pagamento' })
   @ApiResponse({ status: 201, description: 'Pagamento criado com sucesso' })
-  async createPayment(@Body() createPaymentDto: CreatePaymentDto) {
-    return this.financialService.createPayment(createPaymentDto);
+  async createPayment(
+    @Body() dto: CreatePaymentDto,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.financialService.createPayment(dto, user.companyId, user.id);
   }
 
   @Get('payments')
-  @ApiOperation({ summary: 'Listar pagamentos' })
-  @ApiResponse({ status: 200, description: 'Lista de pagamentos' })
-  async findAllPayments(@Query() filters: any) {
-    // TODO: Get companyId from JWT token
-    const companyId = 'temp-company-id';
-    return this.financialService.findAllPayments(companyId, filters);
+  @ApiOperation({
+    summary: 'Listar pagamentos (filtros: type, method, status=PAID|OPEN)',
+  })
+  async findAllPayments(
+    @Query() filters: PaymentFilters,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.financialService.findAllPayments(user.companyId, filters);
   }
 
   @Get('payments/:id')
   @ApiOperation({ summary: 'Obter pagamento por ID' })
-  @ApiResponse({ status: 200, description: 'Pagamento encontrado' })
-  async findPaymentById(@Param('id') id: string) {
-    return this.financialService.findPaymentById(id);
+  async findPaymentById(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.financialService.findPaymentById(id, user.companyId);
   }
 
   @Patch('payments/:id')
-  @ApiOperation({ summary: 'Atualizar pagamento' })
-  @ApiResponse({ status: 200, description: 'Pagamento atualizado com sucesso' })
-  async updatePayment(@Param('id') id: string, @Body() updatePaymentDto: UpdatePaymentDto) {
-    return this.financialService.updatePayment(id, updatePaymentDto);
+  @ApiOperation({ summary: 'Atualizar pagamento (paidAt: null reabre)' })
+  async updatePayment(
+    @Param('id') id: string,
+    @Body() dto: UpdatePaymentDto,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.financialService.updatePayment(id, dto, user.companyId);
+  }
+
+  // Route decorators on one method overwrite each other in Nest, so PUT needs its own handler.
+  @Put('payments/:id')
+  @ApiOperation({ summary: 'Atualizar pagamento (mesmo que PATCH)' })
+  async replacePayment(
+    @Param('id') id: string,
+    @Body() dto: UpdatePaymentDto,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.financialService.updatePayment(id, dto, user.companyId);
   }
 
   @Delete('payments/:id')
   @ApiOperation({ summary: 'Remover pagamento' })
-  @ApiResponse({ status: 200, description: 'Pagamento removido com sucesso' })
-  async removePayment(@Param('id') id: string) {
-    return this.financialService.removePayment(id);
+  async removePayment(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.financialService.removePayment(id, user.companyId);
   }
 
   @Get('cash-flow')
   @ApiOperation({ summary: 'Obter fluxo de caixa' })
-  @ApiResponse({ status: 200, description: 'Fluxo de caixa' })
   async getCashFlow(
+    @CurrentUser() user: AuthUser,
     @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
+    @Query('endDate') endDate?: string
   ) {
-    // TODO: Get companyId from JWT token
-    const companyId = 'cmf1uv2gc0000z0axy1xdrony';
-    const start = startDate ? new Date(startDate) : undefined;
-    const end = endDate ? new Date(endDate) : undefined;
-    return this.financialService.getCashFlow(companyId, start, end);
+    return this.financialService.getCashFlow(
+      user.companyId,
+      parseDateQuery(startDate),
+      parseDateQuery(endDate, true)
+    );
   }
 
   @Get('notifications')
   @ApiOperation({ summary: 'Obter notificações financeiras pendentes' })
-  @ApiResponse({ status: 200, description: 'Lista de notificações financeiras' })
-  async getFinancialNotifications() {
-    const companyId = 'cmf1uv2gc0000z0axy1xdrony';
-    return this.financialService.getFinancialNotifications(companyId);
+  async getFinancialNotifications(@CurrentUser() user: AuthUser) {
+    return this.financialService.getFinancialNotifications(user.companyId);
   }
 
   @Post('notifications/:id/approve')
-  @ApiOperation({ summary: 'Aprovar notificação financeira' })
-  @ApiResponse({ status: 200, description: 'Notificação aprovada e pagamento criado' })
-  async approveFinancialNotification(@Param('id') id: string) {
-    const companyId = 'cmf1uv2gc0000z0axy1xdrony';
-    return this.financialService.approveFinancialNotification(id, companyId);
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Aprovar notificação financeira (cria pagamento quitado)',
+  })
+  async approveFinancialNotification(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ApproveNotificationDto
+  ) {
+    return this.financialService.approveFinancialNotification(
+      id,
+      user.companyId,
+      dto
+    );
   }
 
   @Post('notifications/:id/reject')
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rejeitar notificação financeira' })
-  @ApiResponse({ status: 200, description: 'Notificação rejeitada' })
-  async rejectFinancialNotification(@Param('id') id: string) {
-    const companyId = 'cmf1uv2gc0000z0axy1xdrony';
-    return this.financialService.rejectFinancialNotification(id, companyId);
+  async rejectFinancialNotification(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.financialService.rejectFinancialNotification(
+      id,
+      user.companyId
+    );
   }
 
   @Get('balance')
-  @ApiOperation({ summary: 'Obter saldo da empresa' })
-  @ApiResponse({ status: 200, description: 'Saldo da empresa' })
-  async getCompanyBalance() {
-    const companyId = 'cmf1uv2gc0000z0axy1xdrony';
-    return this.financialService.getCompanyBalance(companyId);
+  @ApiOperation({ summary: 'Saldo (quitados) e valores em aberto da empresa' })
+  async getCompanyBalance(@CurrentUser() user: AuthUser) {
+    return this.financialService.getCompanyBalance(user.companyId);
   }
 }
-

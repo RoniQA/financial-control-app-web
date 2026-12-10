@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsOptional, IsBoolean, IsNumber, IsObject } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsBoolean,
+  IsNumber,
+  IsObject,
+} from 'class-validator';
 
 export class CreateProductDto {
   @ApiProperty({ example: 'BOMBA-001' })
@@ -30,9 +36,9 @@ export class CreateProductDto {
   @IsString()
   model?: string;
 
-  @ApiProperty({ 
+  @ApiProperty({
     example: { voltage: '220V', power: '1/2 CV' },
-    required: false 
+    required: false,
   })
   @IsOptional()
   @IsObject()
@@ -57,9 +63,9 @@ export class CreateProductDto {
   @IsNumber()
   weight?: number;
 
-  @ApiProperty({ 
+  @ApiProperty({
     example: { length: 30, width: 20, height: 25 },
-    required: false 
+    required: false,
   })
   @IsOptional()
   @IsObject()
@@ -74,9 +80,4 @@ export class CreateProductDto {
   @IsOptional()
   @IsBoolean()
   isService?: boolean;
-
-  @ApiProperty({ example: 'company-id' })
-  @IsString()
-  companyId: string;
 }
-

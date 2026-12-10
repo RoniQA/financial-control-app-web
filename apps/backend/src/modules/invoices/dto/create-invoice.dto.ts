@@ -1,5 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsOptional, IsNumber, IsDateString, IsArray, ValidateNested } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsNumber,
+  IsDateString,
+  IsArray,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateInvoiceItemDto {
@@ -11,7 +18,7 @@ export class CreateInvoiceItemDto {
   @IsNumber()
   quantity: number;
 
-  @ApiProperty({ example: 25.50 })
+  @ApiProperty({ example: 25.5 })
   @IsNumber()
   unitPrice: number;
 
@@ -25,7 +32,7 @@ export class CreateInvoiceItemDto {
   @IsNumber()
   tax?: number;
 
-  @ApiProperty({ example: 51.00 })
+  @ApiProperty({ example: 51.0 })
   @IsNumber()
   total: number;
 
@@ -79,7 +86,10 @@ export class CreateInvoiceDto {
   @IsString()
   type: string;
 
-  @ApiProperty({ example: 'DRAFT', enum: ['DRAFT', 'SENT', 'PAID', 'CANCELLED'] })
+  @ApiProperty({
+    example: 'DRAFT',
+    enum: ['DRAFT', 'SENT', 'PAID', 'CANCELLED'],
+  })
   @IsString()
   status: string;
 
@@ -88,16 +98,12 @@ export class CreateInvoiceDto {
   @IsString()
   partnerId?: string;
 
-  @ApiProperty({ example: 'user-id' })
-  @IsString()
-  userId: string;
-
   @ApiProperty({ example: 'order-id', required: false })
   @IsOptional()
   @IsString()
   orderId?: string;
 
-  @ApiProperty({ example: 100.00, default: 0 })
+  @ApiProperty({ example: 100.0, default: 0 })
   @IsOptional()
   @IsNumber()
   total?: number;
@@ -117,12 +123,9 @@ export class CreateInvoiceDto {
   @IsString()
   notes?: string;
 
-
-
   @ApiProperty({ type: [CreateInvoiceItemDto] })
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CreateInvoiceItemDto)
   items: CreateInvoiceItemDto[];
 }
-

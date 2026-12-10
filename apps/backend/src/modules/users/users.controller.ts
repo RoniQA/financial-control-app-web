@@ -1,68 +1,91 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard, Roles } from '../../common/guards/roles.guard';
+import {
+  AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
 
 @ApiTags('Users')
 @Controller('users')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin')
 @ApiBearerAuth()
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Criar novo usuário' })
+  @ApiOperation({ summary: 'Criar novo usuário na empresa do usuário logado' })
   @ApiResponse({ status: 201, description: 'Usuário criado com sucesso' })
-  async create(@Body() createUserDto: CreateUserDto) {
-    return this.usersService.create(createUserDto);
+  async create(@Body() dto: CreateUserDto, @CurrentUser() user: AuthUser) {
+    return this.usersService.create(dto, user.companyId);
   }
 
   @Get()
-  @ApiOperation({ summary: 'Listar todos os usuários' })
-  @ApiResponse({ status: 200, description: 'Lista de usuários' })
-  async findAll() {
-    // TODO: Get companyId from JWT token
-    const companyId = 'temp-company-id';
-    return this.usersService.findAll(companyId);
+  @ApiOperation({ summary: 'Listar usuários da empresa' })
+  async findAll(@CurrentUser() user: AuthUser) {
+    return this.usersService.findAll(user.companyId);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Obter usuário por ID' })
-  @ApiResponse({ status: 200, description: 'Usuário encontrado' })
   @ApiResponse({ status: 404, description: 'Usuário não encontrado' })
-  async findOne(@Param('id') id: string) {
-    return this.usersService.findById(id);
+  async findOne(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.usersService.findById(id, user.companyId);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Atualizar usuário' })
-  @ApiResponse({ status: 200, description: 'Usuário atualizado com sucesso' })
-  async update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
-    return this.usersService.update(id, updateUserDto);
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.usersService.update(id, dto, user.companyId);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Remover usuário' })
-  @ApiResponse({ status: 200, description: 'Usuário removido com sucesso' })
-  async remove(@Param('id') id: string) {
-    return this.usersService.remove(id);
+  async remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.usersService.remove(id, user.companyId, user.id);
   }
 
   @Post(':id/roles/:roleId')
-  @ApiOperation({ summary: 'Atribuir role ao usuário' })
-  @ApiResponse({ status: 201, description: 'Role atribuída com sucesso' })
-  async assignRole(@Param('id') userId: string, @Param('roleId') roleId: string) {
-    return this.usersService.assignRole(userId, roleId);
+  @ApiOperation({ summary: 'Atribuir perfil ao usuário' })
+  async assignRole(
+    @Param('id') userId: string,
+    @Param('roleId') roleId: string,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.usersService.assignRole(userId, roleId, user.companyId);
   }
 
   @Delete(':id/roles/:roleId')
-  @ApiOperation({ summary: 'Remover role do usuário' })
-  @ApiResponse({ status: 200, description: 'Role removida com sucesso' })
-  async removeRole(@Param('id') userId: string, @Param('roleId') roleId: string) {
-    return this.usersService.removeRole(userId, roleId);
+  @ApiOperation({ summary: 'Remover perfil do usuário' })
+  async removeRole(
+    @Param('id') userId: string,
+    @Param('roleId') roleId: string,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.usersService.removeRole(userId, roleId, user.companyId);
   }
 }
-

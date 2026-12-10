@@ -112,6 +112,12 @@ cp apps/backend/env.example apps/backend/.env
 cp apps/frontend/.env.example apps/frontend/.env
 ```
 
+Em `apps/backend/.env`, defina `JWT_SECRET` e `JWT_REFRESH_SECRET` (mínimo 32 caracteres, diferentes entre si).
+A API não sobe com valores vazios ou de exemplo. Para gerar cada um:
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
 #### 5. Inicie os serviços com Docker
 ```bash
 npm run docker:up
@@ -134,9 +140,8 @@ npm run dev
 
 ### Opção 2: Sem Docker (Desenvolvimento Local)
 
-#### 1. Instale PostgreSQL e Redis
+#### 1. Instale o PostgreSQL
 - **PostgreSQL**: [postgresql.org/download](https://www.postgresql.org/download/)
-- **Redis**: [redis.io/download](https://redis.io/download)
 
 #### 2. Clone o repositório
 ```bash
@@ -158,7 +163,8 @@ cp apps/backend/env.example apps/backend/.env
 Edite o arquivo `apps/backend/.env` e configure:
 ```env
 DATABASE_URL="postgresql://usuario:senha@localhost:5432/nova_agro"
-REDIS_URL="redis://localhost:6379"
+JWT_SECRET="<segredo aleatório, 32+ caracteres>"
+JWT_REFRESH_SECRET="<outro segredo aleatório, 32+ caracteres>"
 ```
 
 #### 5. Execute as migrações do banco
@@ -343,3 +349,24 @@ Para suporte, entre em contato através de:
 ---
 
 Desenvolvido com ❤️ para a Nova Agro
+
+## 💾 Backup e migração da versão sem servidor
+
+Em **Configurações > Backup** (somente administradores) é possível exportar os dados da empresa em JSON
+e restaurá-los depois. A importação **substitui** produtos, parceiros, pedidos, estoque e financeiro da
+empresa; usuários e contas bancárias são mantidos.
+
+A versão anterior que funcionava só no navegador (dados no `localStorage`) pode ser migrada de duas formas:
+- abra o sistema no mesmo navegador, faça login e use **Migrar dados deste navegador**; ou
+- importe o arquivo `gestus-backup-*.json` exportado por aquela versão.
+
+## 🔐 Variáveis de ambiente do backend
+
+| Variável | Obrigatória | Descrição |
+|---|---|---|
+| `DATABASE_URL` | sim | URL do PostgreSQL |
+| `JWT_SECRET` / `JWT_REFRESH_SECRET` | sim | Segredos distintos, 32+ caracteres |
+| `CORS_ORIGINS` | não | Origens liberadas, separadas por vírgula (padrão `http://localhost:3000`) |
+| `PRISMA_LOG_QUERIES` | não | `true` para logar todas as queries |
+| `SEED_ADMIN_PASSWORD` | em produção | Senha do admin criado pelo `db:seed` |
+

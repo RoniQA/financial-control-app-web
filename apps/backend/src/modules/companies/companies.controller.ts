@@ -1,52 +1,39 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Controller, Get, Body, Patch, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
 import { CompaniesService } from './companies.service';
-import { CreateCompanyDto } from './dto/create-company.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard, Roles } from '../../common/guards/roles.guard';
+import {
+  AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
 
+/**
+ * A user only ever sees their own company. Companies are created through /auth/register;
+ * there is no cross-tenant listing, creation or deletion.
+ */
 @ApiTags('Companies')
 @Controller('companies')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class CompaniesController {
   constructor(private readonly companiesService: CompaniesService) {}
 
-  @Post()
-  @ApiOperation({ summary: 'Criar nova empresa' })
-  @ApiResponse({ status: 201, description: 'Empresa criada com sucesso' })
-  async create(@Body() createCompanyDto: CreateCompanyDto) {
-    return this.companiesService.create(createCompanyDto);
+  @Get('me')
+  @ApiOperation({ summary: 'Obter a empresa do usuário logado' })
+  async findMine(@CurrentUser() user: AuthUser) {
+    return this.companiesService.findById(user.companyId);
   }
 
-  @Get()
-  @ApiOperation({ summary: 'Listar todas as empresas' })
-  @ApiResponse({ status: 200, description: 'Lista de empresas' })
-  async findAll() {
-    return this.companiesService.findAll();
-  }
-
-  @Get(':id')
-  @ApiOperation({ summary: 'Obter empresa por ID' })
-  @ApiResponse({ status: 200, description: 'Empresa encontrada' })
-  @ApiResponse({ status: 404, description: 'Empresa não encontrada' })
-  async findOne(@Param('id') id: string) {
-    return this.companiesService.findById(id);
-  }
-
-  @Patch(':id')
-  @ApiOperation({ summary: 'Atualizar empresa' })
-  @ApiResponse({ status: 200, description: 'Empresa atualizada com sucesso' })
-  async update(@Param('id') id: string, @Body() updateCompanyDto: UpdateCompanyDto) {
-    return this.companiesService.update(id, updateCompanyDto);
-  }
-
-  @Delete(':id')
-  @ApiOperation({ summary: 'Remover empresa' })
-  @ApiResponse({ status: 200, description: 'Empresa removida com sucesso' })
-  async remove(@Param('id') id: string) {
-    return this.companiesService.remove(id);
+  @Patch('me')
+  @Roles('admin')
+  @ApiOperation({ summary: 'Atualizar a empresa do usuário logado' })
+  async updateMine(
+    @Body() dto: UpdateCompanyDto,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.companiesService.update(user.companyId, dto);
   }
 }
-

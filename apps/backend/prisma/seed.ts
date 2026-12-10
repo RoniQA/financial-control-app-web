@@ -67,8 +67,12 @@ async function main() {
 
   console.log('✅ Roles criadas');
 
-  // Create admin user
-  const hashedPassword = await bcrypt.hash('admin123', 12);
+  // Create admin user. The demo password is only allowed outside production.
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!adminPassword && process.env.NODE_ENV === 'production') {
+    throw new Error('Defina SEED_ADMIN_PASSWORD para rodar o seed em produção');
+  }
+  const hashedPassword = await bcrypt.hash(adminPassword || 'admin123', 12);
   const adminUser = await prisma.user.create({
     data: {
       email: 'admin@novaagro.com',

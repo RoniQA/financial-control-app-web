@@ -15,7 +15,7 @@ datasource db {
 model Company {
   id          String   @id @default(cuid())
   name        String
-  cnpj        String   @unique
+  cnpj        String?  @unique // Opcional no cadastro; Postgres permite varios NULL em indice unico
   ie          String?
   email       String
   phone       String?

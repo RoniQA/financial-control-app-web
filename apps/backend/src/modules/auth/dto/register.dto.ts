@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsString, MinLength, IsOptional } from 'class-validator';
+import {
+  IsEmail,
+  IsString,
+  MinLength,
+  IsOptional,
+  Matches,
+} from 'class-validator';
 
 export class RegisterDto {
   @ApiProperty({ example: 'admin@novaagro.com' })
@@ -24,9 +30,17 @@ export class RegisterDto {
   @IsString()
   phone?: string;
 
-  @ApiProperty({ example: 'company-id', required: false })
+  @ApiProperty({ example: 'Nova Agro Ltda', required: false })
   @IsOptional()
   @IsString()
-  companyId?: string;
-}
+  companyName?: string;
 
+  @ApiProperty({
+    example: '12345678000190',
+    required: false,
+    description: 'Somente dígitos',
+  })
+  @IsOptional()
+  @Matches(/^\d{14}$/, { message: 'CNPJ deve ter 14 dígitos' })
+  cnpj?: string;
+}

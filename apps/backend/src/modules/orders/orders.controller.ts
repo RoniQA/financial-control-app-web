@@ -1,10 +1,29 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 
-import { OrdersService } from './orders.service';
+import { OrderFilters, OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import {
+  AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
 
 @ApiTags('Orders')
 @Controller('orders')
@@ -16,42 +35,44 @@ export class OrdersController {
   @Post()
   @ApiOperation({ summary: 'Criar novo pedido' })
   @ApiResponse({ status: 201, description: 'Pedido criado com sucesso' })
-  async create(@Body() createOrderDto: CreateOrderDto) {
-    // TODO: Get companyId from JWT token
-    const companyId = 'cmf1uv2gc0000z0axy1xdrony';
-    return this.ordersService.create(createOrderDto, companyId);
+  async create(@Body() dto: CreateOrderDto, @CurrentUser() user: AuthUser) {
+    return this.ordersService.create(dto, user.companyId, user.id);
   }
 
   @Get()
   @ApiOperation({ summary: 'Listar pedidos' })
-  @ApiResponse({ status: 200, description: 'Lista de pedidos' })
-  async findAll(@Query() filters: any) {
-    // TODO: Get companyId from JWT token
-    const companyId = 'cmf1uv2gc0000z0axy1xdrony';
-    return this.ordersService.findAll(companyId, filters);
+  async findAll(@Query() filters: OrderFilters, @CurrentUser() user: AuthUser) {
+    return this.ordersService.findAll(user.companyId, filters);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Obter pedido por ID' })
-  @ApiResponse({ status: 200, description: 'Pedido encontrado' })
-  async findOne(@Param('id') id: string) {
-    return this.ordersService.findById(id);
+  async findOne(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.ordersService.findById(id, user.companyId);
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Atualizar pedido' })
-  @ApiResponse({ status: 200, description: 'Pedido atualizado com sucesso' })
-  async update(@Param('id') id: string, @Body() updateOrderDto: UpdateOrderDto) {
-    // TODO: Get companyId from JWT token
-    const companyId = 'cmf1uv2gc0000z0axy1xdrony';
-    return this.ordersService.update(id, updateOrderDto, companyId);
+  @ApiOperation({
+    summary:
+      'Atualizar pedido (mudanças de status movimentam estoque e financeiro)',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Estoque insuficiente ou alteração não permitida',
+  })
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateOrderDto,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.ordersService.update(id, dto, user.companyId);
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Remover pedido' })
-  @ApiResponse({ status: 200, description: 'Pedido removido com sucesso' })
-  async remove(@Param('id') id: string) {
-    return this.ordersService.remove(id);
+  @ApiOperation({
+    summary: 'Remover pedido (estorna estoque e conta em aberto)',
+  })
+  async remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.ordersService.remove(id, user.companyId);
   }
 }
-

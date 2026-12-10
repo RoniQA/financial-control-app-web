@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
+import { userSummarySelect } from '../../common/selects';
 
 @Injectable()
 export class ReportsService {
@@ -9,13 +10,14 @@ export class ReportsService {
     const where: any = {
       companyId,
       type: 'SALE',
-      // Removed status filter to include all sales orders
+      deletedAt: null,
+      status: { not: 'CANCELLED' },
     };
 
-    if (startDate && endDate) {
+    if (startDate || endDate) {
       where.createdAt = {
-        gte: startDate,
-        lte: endDate,
+        ...(startDate && { gte: startDate }),
+        ...(endDate && { lte: endDate }),
       };
     }
 
@@ -44,6 +46,7 @@ export class ReportsService {
       where: {
         product: {
           companyId,
+          deletedAt: null,
         },
       },
       include: {
@@ -62,13 +65,14 @@ export class ReportsService {
     const where: any = {
       companyId,
       type: 'PURCHASE',
-      // Removed status filter to include all purchase orders
+      deletedAt: null,
+      status: { not: 'CANCELLED' },
     };
 
-    if (startDate && endDate) {
+    if (startDate || endDate) {
       where.createdAt = {
-        gte: startDate,
-        lte: endDate,
+        ...(startDate && { gte: startDate }),
+        ...(endDate && { lte: endDate }),
       };
     }
 
@@ -94,15 +98,19 @@ export class ReportsService {
     return result;
   }
 
-  async getFinancialReport(companyId: string, startDate?: Date, endDate?: Date) {
+  async getFinancialReport(
+    companyId: string,
+    startDate?: Date,
+    endDate?: Date
+  ) {
     const where: any = {
       companyId,
     };
 
-    if (startDate && endDate) {
+    if (startDate || endDate) {
       where.createdAt = {
-        gte: startDate,
-        lte: endDate,
+        ...(startDate && { gte: startDate }),
+        ...(endDate && { lte: endDate }),
       };
     }
 
@@ -143,7 +151,7 @@ export class ReportsService {
         where: { companyId, deletedAt: null },
         include: {
           partner: true,
-          user: true,
+          user: { select: userSummarySelect },
         },
         orderBy: { createdAt: 'desc' },
         take: 5,
@@ -178,4 +186,3 @@ export class ReportsService {
     };
   }
 }
-

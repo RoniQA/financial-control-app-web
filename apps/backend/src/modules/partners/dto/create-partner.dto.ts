@@ -34,14 +34,14 @@ export class CreatePartnerDto {
   @IsString()
   phone?: string;
 
-  @ApiProperty({ 
+  @ApiProperty({
     example: {
       street: 'Rua das Flores, 123',
       city: 'São Paulo',
       state: 'SP',
-      zipCode: '01234-567'
+      zipCode: '01234-567',
     },
-    required: false 
+    required: false,
   })
   @IsOptional()
   @IsObject()
@@ -51,9 +51,4 @@ export class CreatePartnerDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
-
-  @ApiProperty({ example: 'company-id' })
-  @IsString()
-  companyId: string;
 }
-

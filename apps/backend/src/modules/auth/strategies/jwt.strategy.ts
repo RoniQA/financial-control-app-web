@@ -5,12 +5,13 @@ import { ConfigService } from '@nestjs/config';
 
 import { UsersService } from '../../users/users.service';
 import { JwtPayload } from '../interfaces/jwt-payload.interface';
+import { AuthUser } from '../../../common/decorators/current-user.decorator';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
-    private readonly configService: ConfigService,
-    private readonly usersService: UsersService,
+    configService: ConfigService,
+    private readonly usersService: UsersService
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -19,20 +20,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: JwtPayload) {
-    const user = await this.usersService.findById(payload.sub);
-    
-    if (!user || !user.isActive) {
-      throw new UnauthorizedException('Token inválido');
-    }
-
-    return {
-      id: user.id,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      companyId: user.companyId,
-    };
+  /**
+   * The user is reloaded on every request, so deactivation, deletion and role
+   * changes take effect immediately, and companyId always comes from the database.
+   */
+  async validate(payload: JwtPayload): Promise<AuthUser> {
+    const user = await this.usersService.findActiveForAuth(payload.sub);
+    if (!user) throw new UnauthorizedException('Token inválido');
+    return user;
   }
 }
-
