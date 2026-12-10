@@ -5,12 +5,14 @@ import { z } from 'zod'
 import { toast } from 'react-hot-toast'
 import { useNavigate, Link } from 'react-router-dom'
 import { authService } from '../services/authService'
+import { apiErrorMessage } from '../services/api'
 
 const registerSchema = z.object({
   firstName: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
   lastName: z.string().min(2, 'Sobrenome deve ter pelo menos 2 caracteres'),
   email: z.string().email('Email inválido'),
   phone: z.string().optional(),
+  companyName: z.string().optional(),
   password: z.string().min(6, 'Senha deve ter pelo menos 6 caracteres'),
   confirmPassword: z.string(),
 }).refine((data) => data.password === data.confirmPassword, {
@@ -40,17 +42,17 @@ export function RegisterPage() {
         firstName: data.firstName,
         lastName: data.lastName,
         email: data.email,
-        phone: data.phone,
-        password: data.password
+        phone: data.phone || undefined,
+        companyName: data.companyName?.trim() || undefined,
+        password: data.password,
       }
 
       await authService.register(userData)
       
       toast.success('Cadastro realizado com sucesso! Faça login para continuar.')
       navigate('/login')
-    } catch (error: any) {
-      console.error('Erro no cadastro:', error)
-      toast.error(error.message || 'Erro ao realizar cadastro')
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Erro ao realizar cadastro'))
     } finally {
       setIsLoading(false)
     }
@@ -126,6 +128,18 @@ export function RegisterPage() {
               {errors.phone && (
                 <p className="mt-1 text-sm text-red-600">{errors.phone.message}</p>
               )}
+            </div>
+            <div>
+              <label htmlFor="companyName" className="block text-sm font-medium text-gray-700">
+                Nome da empresa (opcional)
+              </label>
+              <input
+                {...register('companyName')}
+                id="companyName"
+                type="text"
+                className="mt-1 appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                placeholder="Minha Empresa Ltda"
+              />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>

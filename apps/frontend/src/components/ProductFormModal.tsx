@@ -5,7 +5,6 @@ import { z } from 'zod'
 import { X, Save } from 'lucide-react'
 import api from '../services/api'
 import { toast } from 'react-hot-toast'
-import { useAuthStore } from '../stores/authStore'
 import { useDefaultWarehouse } from '../hooks/useDefaultWarehouse'
 
 const productSchema = z.object({
@@ -42,7 +41,6 @@ interface ProductFormModalProps {
 
 export function ProductFormModal({ isOpen, onClose, onSuccess, product }: ProductFormModalProps) {
   const [isLoading, setIsLoading] = useState(false)
-  const { user } = useAuthStore()
   const { data: defaultWarehouse } = useDefaultWarehouse()
 
   const {
@@ -141,7 +139,6 @@ export function ProductFormModal({ isOpen, onClose, onSuccess, product }: Produc
         dimensions: data.dimensions || undefined,
         isActive: data.isActive,
         isService: false, // Default to false for now
-        companyId: user?.companyId,
       }
 
       // Only include SKU for new products
