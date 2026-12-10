@@ -23,6 +23,7 @@ export interface RegisterRequest {
   firstName: string
   lastName: string
   phone?: string
+  companyName?: string
 }
 
 export const authService = {

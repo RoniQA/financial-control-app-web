@@ -48,7 +48,9 @@ export function FinancialPage() {
 
   const handleAddPayment = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const formData = new FormData(e.currentTarget)
+    // React clears e.currentTarget after the first await, so keep the form element.
+    const form = e.currentTarget
+    const formData = new FormData(form)
     const isPaid = formData.get('status') === 'paid'
     const type = formData.get('type') as string
     const method = formData.get('method') as string
@@ -60,9 +62,10 @@ export function FinancialPage() {
       type,
       method,
       description,
-      amount,
-      dueDate,
-      paidAt: isPaid ? new Date().toISOString() : null,
+      amount: Number(amount),
+      dueDate: dueDate || undefined,
+      // Keep the original settlement date when editing an already paid entry.
+      paidAt: isPaid ? editingPayment?.paidAt || new Date().toISOString() : null,
     }
 
     try {
@@ -83,7 +86,7 @@ export function FinancialPage() {
       }
       setIsModalOpen(false)
       setEditingPayment(null)
-      e.currentTarget.reset()
+      form.reset()
       // Invalidar queries após um pequeno delay para sincronizar
       setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ['payments'], exact: false })

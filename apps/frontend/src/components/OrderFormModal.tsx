@@ -170,30 +170,38 @@ export function OrderFormModal({ isOpen, onClose, onSuccess, order }: OrderFormM
   const onSubmit = async (data: OrderFormData) => {
     setIsSubmitting(true)
     try {
-      // Generate order number
-      const timestamp = Date.now().toString()
-      const orderNumber = `${data.type === 'SALE' ? 'VENDA' : 'COMPRA'}-${timestamp.slice(-6)}`
-
       const total = calculateTotal()
 
-      const filteredItems = (orderItems && Array.isArray(orderItems) ? orderItems : []).filter(item => item.productId && item.quantity > 0)
-      
+      // Inputs hold strings; the API validates numbers and rejects unknown fields.
+      const normalizeItems = (list: any[]) =>
+        (Array.isArray(list) ? list : [])
+          .map((item) => ({
+            productId: item.productId,
+            quantity: Number(item.quantity) || 0,
+            unitPrice: Number(item.unitPrice) || 0,
+            total: Number(item.total) || 0,
+          }))
+          .filter((item) => item.productId && item.quantity > 0)
+
+      const items = normalizeItems(orderItems)
+      // Only resend items on edit when they changed: the API refuses item changes
+      // after the order has already moved stock.
+      const itemsChanged =
+        !order || JSON.stringify(items) !== JSON.stringify(normalizeItems(order.items || []))
+
       const orderData = {
-        number: orderNumber,
+        // New orders get a number; editing keeps the existing one.
+        ...(!order && {
+          number: `${data.type === 'SALE' ? 'VENDA' : 'COMPRA'}-${Date.now().toString().slice(-6)}`,
+        }),
         type: data.type,
         status: data.status,
         partnerId: data.partnerId,
-        userId: 'cmf1uv2n10006z0axvz756zd1', // Admin user ID
-        total: total,
-        items: filteredItems,
+        total,
+        ...(itemsChanged && { items }),
         orderDate: data.orderDate,
         notes: data.notes,
       }
-
-      console.log('=== SENDING ORDER DATA ===')
-      console.log('Order Data:', orderData)
-      console.log('Filtered Items:', filteredItems)
-      console.log('All Order Items:', orderItems)
 
       if (order) {
         await api.patch(`/orders/${order.id}`, orderData)

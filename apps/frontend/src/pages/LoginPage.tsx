@@ -6,6 +6,7 @@ import { toast } from 'react-hot-toast'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuthStore } from '../stores/authStore'
 import { authService } from '../services/authService'
+import { apiErrorMessage } from '../services/api'
 
 const loginSchema = z.object({
   email: z.string().email('Email inválido'),
@@ -37,13 +38,12 @@ export function LoginPage() {
         throw new Error('Dados de autenticação incompletos')
       }
 
-      // Atualizar o estado
-      login(response.user)
+      login(response.user, response.accessToken, response.refreshToken)
 
       toast.success('Login realizado com sucesso!')
       navigate('/dashboard')
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || error.message || 'Erro ao fazer login')
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Erro ao fazer login'))
     } finally {
       setIsLoading(false)
     }

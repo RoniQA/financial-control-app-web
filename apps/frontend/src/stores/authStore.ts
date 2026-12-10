@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-interface User {
+export interface User {
   id: string
   email: string
   firstName: string
@@ -11,67 +11,39 @@ interface User {
 
 interface AuthState {
   user: User | null
+  accessToken: string | null
+  refreshToken: string | null
   isAuthenticated: boolean
-  login: (user: User) => void
+  login: (user: User, accessToken: string, refreshToken: string) => void
   logout: () => void
-  initializeDefault: () => void
+  updateTokens: (accessToken: string, refreshToken: string) => void
 }
 
-const DEFAULT_USER: User = {
-  id: 'user_local_admin',
-  email: 'admin@gestus.local',
-  firstName: 'Admin',
-  lastName: 'Local',
-  companyId: 'company_local',
-}
+/**
+ * Data from the frontend-only build. Kept on logout on purpose: the user may still
+ * need to export it and import it through Settings > Backup.
+ */
+export const LEGACY_LOCAL_DB_KEY = 'gestus-local-db-v1'
 
-const storageKey = 'auth-storage-v1'
+const signedOut = { user: null, accessToken: null, refreshToken: null, isAuthenticated: false }
 
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
-      user: null,
-      isAuthenticated: false,
-      login: (user) => {
-        const state = {
-          user,
-          isAuthenticated: true,
-        }
-        localStorage.setItem(storageKey, JSON.stringify({
-          state,
-          version: 0
-        }))
-        set(state)
-      },
-      logout: () => {
-        localStorage.removeItem(storageKey)
-        set({
-          user: null,
-          isAuthenticated: false,
-        })
-      },
-      initializeDefault: () => {
-        const savedAuth = localStorage.getItem(storageKey)
-        if (savedAuth) {
-          try {
-            const { state } = JSON.parse(savedAuth)
-            set(state)
-            return
-          } catch (error) {
-            // Ignore parse errors
-          }
-        }
-        // Fall back to default user
-        set({
-          user: DEFAULT_USER,
-          isAuthenticated: true,
-        })
-      },
+      ...signedOut,
+      login: (user, accessToken, refreshToken) => set({ user, accessToken, refreshToken, isAuthenticated: true }),
+      logout: () => set(signedOut),
+      updateTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
     }),
     {
-      name: storageKey,
-      skipHydration: true,
-    }
-  )
+      // New key: the frontend-only build stored a fake session under "auth-storage-v1".
+      name: 'auth-storage-v2',
+      partialize: ({ user, accessToken, refreshToken, isAuthenticated }) => ({
+        user,
+        accessToken,
+        refreshToken,
+        isAuthenticated,
+      }),
+    },
+  ),
 )
-

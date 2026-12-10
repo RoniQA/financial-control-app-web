@@ -1,0 +1,39 @@
+import { Controller, Get, Body, Patch, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+
+import { CompaniesService } from './companies.service';
+import { UpdateCompanyDto } from './dto/update-company.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard, Roles } from '../../common/guards/roles.guard';
+import {
+  AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
+
+/**
+ * A user only ever sees their own company. Companies are created through /auth/register;
+ * there is no cross-tenant listing, creation or deletion.
+ */
+@ApiTags('Companies')
+@Controller('companies')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
+export class CompaniesController {
+  constructor(private readonly companiesService: CompaniesService) {}
+
+  @Get('me')
+  @ApiOperation({ summary: 'Obter a empresa do usuário logado' })
+  async findMine(@CurrentUser() user: AuthUser) {
+    return this.companiesService.findById(user.companyId);
+  }
+
+  @Patch('me')
+  @Roles('admin')
+  @ApiOperation({ summary: 'Atualizar a empresa do usuário logado' })
+  async updateMine(
+    @Body() dto: UpdateCompanyDto,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.companiesService.update(user.companyId, dto);
+  }
+}
