@@ -1,6 +1,6 @@
 # Perfis e permissões de sub-usuários: desenho
 
-**Data:** 2026-12-17 · **Status:** aguardando aprovação · **Branch:** `feature/perfis-permissoes` (a partir da `develop`)
+**Data:** 2026-12-17 · **Status:** aprovado em 2026-12-17 · **Branch:** `feature/perfis-permissoes` (a partir da `develop`)
 
 ## 1. Intenção
 
