@@ -156,6 +156,11 @@ function makePrisma(passwordHash: string) {
       findFirst: jest.fn().mockResolvedValue(null),
       count: jest.fn().mockResolvedValue(3),
     },
+    role: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn(({ data }) => Promise.resolve({ id: 'new', ...data })),
+    },
     stock: { findMany: jest.fn().mockResolvedValue([]) },
     stockMove: { findMany: jest.fn().mockResolvedValue([]) },
     warehouse: { findMany: jest.fn().mockResolvedValue([]) },
@@ -279,6 +284,30 @@ describe('API (e2e, Prisma mocked)', () => {
     const { select } = prisma.user.findMany.mock.calls.at(-1)[0];
     expect(select.password).toBeUndefined();
     expect(select.mfaSecret).toBeUndefined();
+  });
+
+  it('restricts role management to admins and validates permissions', async () => {
+    const sellerToken = await login(users.sellerA.email);
+    await http
+      .get('/api/roles')
+      .set('Authorization', `Bearer ${sellerToken}`)
+      .expect(403);
+
+    const adminToken = await login(users.adminA.email);
+    await http
+      .get('/api/roles')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    await http
+      .post('/api/roles')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Novo', permissions: { produtos: 'tudo' } })
+      .expect(400);
+    await http
+      .post('/api/roles')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Novo', permissions: { inexistente: 'view' } })
+      .expect(400);
   });
 
   it('accepts PUT on payments (used by the frontend) as well as PATCH', async () => {

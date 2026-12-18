@@ -3,6 +3,8 @@
  * decision (handler or class level) or is not behind PermissionsGuard.
  */
 import 'reflect-metadata';
+import * as fs from 'fs';
+import * as path from 'path';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { AuthController } from '../../modules/auth/auth.controller';
@@ -16,6 +18,7 @@ import { OrdersController } from '../../modules/orders/orders.controller';
 import { PartnersController } from '../../modules/partners/partners.controller';
 import { ProductsController } from '../../modules/products/products.controller';
 import { ReportsController } from '../../modules/reports/reports.controller';
+import { RolesController } from '../../modules/roles/roles.controller';
 import { UsersController } from '../../modules/users/users.controller';
 import { WarehousesController } from '../../modules/warehouses/warehouses.controller';
 import { PermissionsGuard } from './permissions.guard';
@@ -37,6 +40,7 @@ const CONTROLLERS = [
   PartnersController,
   ProductsController,
   ReportsController,
+  RolesController,
   UsersController,
   WarehousesController,
 ];
@@ -100,4 +104,35 @@ describe('permission coverage of every route', () => {
       expect(guards).toContain(PermissionsGuard);
     }
   );
+
+  it('lists every controller class found under src/modules', () => {
+    const modulesDir = path.join(__dirname, '../../modules');
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name.endsWith('.controller.ts')) files.push(full);
+      }
+    };
+    walk(modulesDir);
+    expect(files.length).toBeGreaterThan(0);
+
+    const known = new Set<unknown>(CONTROLLERS);
+    const missing: string[] = [];
+    for (const file of files) {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const exported = require(file);
+      for (const [name, value] of Object.entries(exported)) {
+        if (
+          typeof value === 'function' &&
+          Reflect.getMetadata(PATH_METADATA, value) !== undefined &&
+          !known.has(value)
+        ) {
+          missing.push(`${name} (${path.basename(file)})`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
 });
