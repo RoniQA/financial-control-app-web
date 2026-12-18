@@ -9,6 +9,7 @@ import { validateEnv } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
+import { RolesModule } from './modules/roles/roles.module';
 import { CompaniesModule } from './modules/companies/companies.module';
 
 // Business modules
@@ -44,6 +45,7 @@ import { HealthModule } from './health/health.module';
 
     AuthModule,
     UsersModule,
+    RolesModule,
     CompaniesModule,
 
     ProductsModule,

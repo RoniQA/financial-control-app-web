@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios'
+import toast from 'react-hot-toast'
 import { useAuthStore } from '../stores/authStore'
 
 /**
@@ -19,6 +20,13 @@ api.interceptors.request.use((config) => {
   }
   return config
 })
+
+const CREDENTIAL_URLS = ['/auth/login', '/auth/register', '/auth/refresh']
+
+/** Credential endpoints never trigger a token refresh; other /auth/ calls (profile, password) are authenticated. */
+export function isCredentialCall(url?: string): boolean {
+  return !!url && CREDENTIAL_URLS.some((u) => url === u || url.startsWith(`${u}?`))
+}
 
 type RetriableRequest = InternalAxiosRequestConfig & { _retry?: boolean }
 
@@ -41,13 +49,26 @@ async function refreshAccessToken(): Promise<string | null> {
   }
 }
 
+// At most one profile refresh in flight after a 403 (the role may have changed).
+let refreshingProfile: Promise<void> | null = null
+
+async function refreshProfileAfterForbidden(): Promise<void> {
+  try {
+    const { data } = await api.get('/auth/profile')
+    useAuthStore.getState().setUser(data)
+  } catch {
+    // swallowed: an expired token is refreshed and retried by the 401 interceptor
+  }
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const original = error.config as RetriableRequest | undefined
     const isAuthCall = original?.url?.startsWith('/auth/')
+    const isCredential = isCredentialCall(original?.url)
 
-    if (error.response?.status === 401 && original && !original._retry && !isAuthCall) {
+    if (error.response?.status === 401 && original && !original._retry && !isCredential) {
       original._retry = true
       refreshing ??= refreshAccessToken().finally(() => {
         refreshing = null
@@ -58,6 +79,13 @@ api.interceptors.response.use(
         return api(original)
       }
       // logout() flips isAuthenticated; the router then sends the user to /login.
+    }
+
+    if (error.response?.status === 403 && !isAuthCall) {
+      toast.error('Seu perfil não permite esta ação')
+      refreshingProfile ??= refreshProfileAfterForbidden().finally(() => {
+        refreshingProfile = null
+      })
     }
 
     return Promise.reject(error)

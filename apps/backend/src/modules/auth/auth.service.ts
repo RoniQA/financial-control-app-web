@@ -7,10 +7,12 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 
+import { ADMIN_ROLE_NAME, defaultRolesData } from '../../common/permissions/permissions';
 import { BCRYPT_ROUNDS, UsersService } from '../users/users.service';
 import { PrismaService } from '../../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
 
 export const MAX_FAILED_LOGINS = 5;
@@ -51,7 +53,9 @@ export class AuthService {
   }
 
   async login(loginDto: LoginDto) {
-    const user = await this.validateUser(loginDto.email, loginDto.password);
+    const validated = await this.validateUser(loginDto.email, loginDto.password);
+    const user = await this.usersService.findActiveForAuth(validated.id);
+    if (!user) throw new UnauthorizedException('Credenciais inválidas');
     const tokens = this.issueTokens({
       sub: user.id,
       email: user.email,
@@ -66,6 +70,7 @@ export class AuthService {
         firstName: user.firstName,
         lastName: user.lastName,
         companyId: user.companyId,
+        role: user.role,
       },
     };
   }
@@ -86,7 +91,7 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     const { companyName, cnpj, ...userData } = dto;
 
-    // Company, default warehouse, user and admin role are created atomically:
+    // Company, default warehouse, default roles and the admin user are created atomically:
     // a failure in any step leaves nothing behind.
     const user = await this.prisma.$transaction(async (tx) => {
       const company = await tx.company.create({
@@ -106,14 +111,9 @@ export class AuthService {
         },
       });
 
-      const adminRole = await tx.role.upsert({
-        where: { name: 'admin' },
-        create: {
-          name: 'admin',
-          description: 'Administrador do sistema',
-          permissions: ['*'],
-        },
-        update: {},
+      await tx.role.createMany({ data: defaultRolesData(company.id) });
+      const adminRole = await tx.role.findUniqueOrThrow({
+        where: { companyId_name: { companyId: company.id, name: ADMIN_ROLE_NAME } },
       });
 
       return tx.user.create({
@@ -136,6 +136,22 @@ export class AuthService {
     });
 
     return user;
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, isActive: true, deletedAt: null },
+      select: { id: true, password: true },
+    });
+    if (!user) throw new UnauthorizedException('Token inválido');
+
+    const matches = await bcrypt.compare(dto.currentPassword, user.password);
+    if (!matches) throw new BadRequestException('Senha atual incorreta');
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { password: await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS) },
+    });
   }
 
   async refreshToken(refreshToken: string) {

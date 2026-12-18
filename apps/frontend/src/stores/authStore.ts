@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { RoleInfo } from '../lib/permissions'
+import { queryClient } from '../lib/queryClient'
 
 export interface User {
   id: string
@@ -7,6 +9,8 @@ export interface User {
   firstName: string
   lastName: string
   companyId: string
+  /** Missing in sessions persisted before roles existed; refreshProfile fills it. */
+  role?: RoleInfo | null
 }
 
 interface AuthState {
@@ -15,6 +19,7 @@ interface AuthState {
   refreshToken: string | null
   isAuthenticated: boolean
   login: (user: User, accessToken: string, refreshToken: string) => void
+  setUser: (user: User) => void
   logout: () => void
   updateTokens: (accessToken: string, refreshToken: string) => void
 }
@@ -31,8 +36,17 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       ...signedOut,
-      login: (user, accessToken, refreshToken) => set({ user, accessToken, refreshToken, isAuthenticated: true }),
-      logout: () => set(signedOut),
+      // Cached API data belongs to the previous account (possibly another company),
+      // so it is wiped whenever who is signed in changes.
+      login: (user, accessToken, refreshToken) => {
+        queryClient.clear()
+        set({ user, accessToken, refreshToken, isAuthenticated: true })
+      },
+      setUser: (user) => set({ user }),
+      logout: () => {
+        queryClient.clear()
+        set(signedOut)
+      },
       updateTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
     }),
     {

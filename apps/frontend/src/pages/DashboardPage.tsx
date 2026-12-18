@@ -9,19 +9,22 @@ import {
 } from 'lucide-react'
 import api from '../services/api'
 import { SalesPurchaseCharts } from '../components/SalesPurchaseCharts'
+import { usePermissions } from '../hooks/usePermissions'
 
 interface DashboardData {
+  // Sections the role cannot see are absent from the response (not zero).
   totals: {
-    products: number
-    partners: number
-    orders: number
-    invoices: number
+    products?: number
+    partners?: number
+    orders?: number
+    invoices?: number
   }
-  recentOrders: any[]
-  lowStockProducts: any[]
+  recentOrders?: any[]
+  lowStockProducts?: any[]
 }
 
 export function DashboardPage() {
+  const { can } = usePermissions()
   // Simplified version without complex queries
   const [isLoading, setIsLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
@@ -67,12 +70,16 @@ export function DashboardPage() {
     )
   }
 
-  const { totals, recentOrders = [], lowStockProducts = [] } = dashboardData || {}
+  const totals = dashboardData?.totals ?? {}
+  const recentOrdersData = dashboardData?.recentOrders
+  const lowStockData = dashboardData?.lowStockProducts
+  const recentOrders = recentOrdersData ?? []
+  const lowStockProducts = lowStockData ?? []
 
   // Calculate alerts
   const alerts = []
 
-  if (lowStockProducts.length > 0) {
+  if (lowStockData && lowStockProducts.length > 0) {
     alerts.push({
       type: 'warning',
       title: 'Estoque Baixo',
@@ -81,7 +88,7 @@ export function DashboardPage() {
     })
   }
 
-  if (recentOrders.length === 0) {
+  if (recentOrdersData && recentOrders.length === 0) {
     alerts.push({
       type: 'info',
       title: 'Nenhum Pedido',
@@ -175,170 +182,182 @@ export function DashboardPage() {
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="group bg-white/80 dark:bg-dark-surface/80 backdrop-blur-xl rounded-2xl shadow-soft p-6 border border-white/20 dark:border-dark-border hover:shadow-large transition-all duration-300 hover:scale-105">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-gradient-primary rounded-xl shadow-glow">
-                <Package className="h-6 w-6 text-white" />
+        {totals.products !== undefined && (
+          <div className="group bg-white/80 dark:bg-dark-surface/80 backdrop-blur-xl rounded-2xl shadow-soft p-6 border border-white/20 dark:border-dark-border hover:shadow-large transition-all duration-300 hover:scale-105">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-4">
+                <div className="p-3 bg-gradient-primary rounded-xl shadow-glow">
+                  <Package className="h-6 w-6 text-white" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-secondary-600 dark:text-dark-textSecondary">Produtos</p>
+                  <p className="text-3xl font-bold text-secondary-900 dark:text-dark-text">{totals.products}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-medium text-secondary-600 dark:text-dark-textSecondary">Produtos</p>
-                <p className="text-3xl font-bold text-secondary-900 dark:text-dark-text">{totals?.products || 0}</p>
+              <div className="text-success-500 text-sm font-medium">
+                +12%
               </div>
-            </div>
-            <div className="text-success-500 text-sm font-medium">
-              +12%
             </div>
           </div>
-        </div>
+        )}
 
-        <div className="group bg-white/80 dark:bg-dark-surface/80 backdrop-blur-xl rounded-2xl shadow-soft p-6 border border-white/20 dark:border-dark-border hover:shadow-large transition-all duration-300 hover:scale-105">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-gradient-success rounded-xl shadow-glow-success">
-                <Users className="h-6 w-6 text-white" />
+        {totals.partners !== undefined && (
+          <div className="group bg-white/80 dark:bg-dark-surface/80 backdrop-blur-xl rounded-2xl shadow-soft p-6 border border-white/20 dark:border-dark-border hover:shadow-large transition-all duration-300 hover:scale-105">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-4">
+                <div className="p-3 bg-gradient-success rounded-xl shadow-glow-success">
+                  <Users className="h-6 w-6 text-white" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-secondary-600 dark:text-dark-textSecondary">Parceiros</p>
+                  <p className="text-3xl font-bold text-secondary-900 dark:text-dark-text">{totals.partners}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-medium text-secondary-600 dark:text-dark-textSecondary">Parceiros</p>
-                <p className="text-3xl font-bold text-secondary-900 dark:text-dark-text">{totals?.partners || 0}</p>
+              <div className="text-success-500 text-sm font-medium">
+                +8%
               </div>
-            </div>
-            <div className="text-success-500 text-sm font-medium">
-              +8%
             </div>
           </div>
-        </div>
+        )}
 
-        <div className="group bg-white/80 dark:bg-dark-surface/80 backdrop-blur-xl rounded-2xl shadow-soft p-6 border border-white/20 dark:border-dark-border hover:shadow-large transition-all duration-300 hover:scale-105">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-gradient-warm rounded-xl shadow-glow-warning">
-                <ShoppingCart className="h-6 w-6 text-white" />
+        {totals.orders !== undefined && (
+          <div className="group bg-white/80 dark:bg-dark-surface/80 backdrop-blur-xl rounded-2xl shadow-soft p-6 border border-white/20 dark:border-dark-border hover:shadow-large transition-all duration-300 hover:scale-105">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-4">
+                <div className="p-3 bg-gradient-warm rounded-xl shadow-glow-warning">
+                  <ShoppingCart className="h-6 w-6 text-white" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-secondary-600 dark:text-dark-textSecondary">Pedidos</p>
+                  <p className="text-3xl font-bold text-secondary-900 dark:text-dark-text">{totals.orders}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-medium text-secondary-600 dark:text-dark-textSecondary">Pedidos</p>
-                <p className="text-3xl font-bold text-secondary-900 dark:text-dark-text">{totals?.orders || 0}</p>
+              <div className="text-success-500 text-sm font-medium">
+                +24%
               </div>
-            </div>
-            <div className="text-success-500 text-sm font-medium">
-              +24%
             </div>
           </div>
-        </div>
+        )}
 
-        <div className="group bg-white/80 dark:bg-dark-surface/80 backdrop-blur-xl rounded-2xl shadow-soft p-6 border border-white/20 dark:border-dark-border hover:shadow-large transition-all duration-300 hover:scale-105">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-gradient-secondary rounded-xl shadow-glow">
-                <FileText className="h-6 w-6 text-white" />
+        {totals.invoices !== undefined && (
+          <div className="group bg-white/80 dark:bg-dark-surface/80 backdrop-blur-xl rounded-2xl shadow-soft p-6 border border-white/20 dark:border-dark-border hover:shadow-large transition-all duration-300 hover:scale-105">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-4">
+                <div className="p-3 bg-gradient-secondary rounded-xl shadow-glow">
+                  <FileText className="h-6 w-6 text-white" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-secondary-600 dark:text-dark-textSecondary">Notas Fiscais</p>
+                  <p className="text-3xl font-bold text-secondary-900 dark:text-dark-text">{totals.invoices}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-medium text-secondary-600 dark:text-dark-textSecondary">Notas Fiscais</p>
-                <p className="text-3xl font-bold text-secondary-900 dark:text-dark-text">{totals?.invoices || 0}</p>
+              <div className="text-success-500 text-sm font-medium">
+                +15%
               </div>
-            </div>
-            <div className="text-success-500 text-sm font-medium">
-              +15%
             </div>
           </div>
-        </div>
+        )}
       </div>
 
-              {/* Charts Section */}
-        <SalesPurchaseCharts />
+      {/* Charts Section */}
+      {can('relatorios', 'view') && <SalesPurchaseCharts />}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Recent Orders */}
-        <div className="bg-white/80 backdrop-blur-xl rounded-2xl shadow-soft border border-white/20 overflow-hidden">
-          <div className="p-6 border-b border-white/20 bg-gradient-to-r from-primary-50 to-accent-50">
-            <div className="flex items-center space-x-3">
-              <div className="p-2 bg-primary-100 rounded-lg">
-                <ShoppingCart className="h-5 w-5 text-primary-600" />
+        {recentOrdersData && (
+          <div className="bg-white/80 backdrop-blur-xl rounded-2xl shadow-soft border border-white/20 overflow-hidden">
+            <div className="p-6 border-b border-white/20 bg-gradient-to-r from-primary-50 to-accent-50">
+              <div className="flex items-center space-x-3">
+                <div className="p-2 bg-primary-100 rounded-lg">
+                  <ShoppingCart className="h-5 w-5 text-primary-600" />
+                </div>
+                <h2 className="text-xl font-semibold text-secondary-900">Pedidos Recentes</h2>
               </div>
-              <h2 className="text-xl font-semibold text-secondary-900">Pedidos Recentes</h2>
+            </div>
+            <div className="p-6">
+              {recentOrders.length > 0 ? (
+                <div className="space-y-4">
+                  {recentOrders && Array.isArray(recentOrders) && recentOrders.map((order: any) => (
+                    <div key={order.id} className="group flex items-center justify-between p-4 bg-gradient-to-r from-secondary-50 to-white rounded-xl border border-white/20 hover:shadow-medium transition-all duration-200 hover:scale-[1.02]">
+                      <div className="flex items-center space-x-4">
+                        <div className="w-10 h-10 bg-primary-100 rounded-lg flex items-center justify-center">
+                          <ShoppingCart className="h-5 w-5 text-primary-600" />
+                        </div>
+                        <div>
+                          <p className="font-semibold text-secondary-900">{order.number}</p>
+                          <p className="text-sm text-secondary-600">{order.partner?.name || 'Sem parceiro'}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${getStatusColor(order.status)}`}>
+                          {getStatusText(order.status)}
+                        </span>
+                        <p className="text-sm font-medium text-secondary-700 mt-1">
+                          R$ {order.total?.toFixed(2) || '0.00'}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <div className="w-16 h-16 bg-secondary-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                    <ShoppingCart className="h-8 w-8 text-secondary-400" />
+                  </div>
+                  <p className="text-secondary-500 font-medium">Nenhum pedido encontrado</p>
+                  <p className="text-sm text-secondary-400 mt-1">Os pedidos aparecerão aqui quando criados</p>
+                </div>
+              )}
             </div>
           </div>
-          <div className="p-6">
-            {recentOrders.length > 0 ? (
-              <div className="space-y-4">
-                {recentOrders && Array.isArray(recentOrders) && recentOrders.map((order: any) => (
-                  <div key={order.id} className="group flex items-center justify-between p-4 bg-gradient-to-r from-secondary-50 to-white rounded-xl border border-white/20 hover:shadow-medium transition-all duration-200 hover:scale-[1.02]">
-                    <div className="flex items-center space-x-4">
-                      <div className="w-10 h-10 bg-primary-100 rounded-lg flex items-center justify-center">
-                        <ShoppingCart className="h-5 w-5 text-primary-600" />
-                      </div>
-                      <div>
-                        <p className="font-semibold text-secondary-900">{order.number}</p>
-                        <p className="text-sm text-secondary-600">{order.partner?.name || 'Sem parceiro'}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${getStatusColor(order.status)}`}>
-                        {getStatusText(order.status)}
-                      </span>
-                      <p className="text-sm font-medium text-secondary-700 mt-1">
-                        R$ {order.total?.toFixed(2) || '0.00'}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-12">
-                <div className="w-16 h-16 bg-secondary-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                  <ShoppingCart className="h-8 w-8 text-secondary-400" />
-                </div>
-                <p className="text-secondary-500 font-medium">Nenhum pedido encontrado</p>
-                <p className="text-sm text-secondary-400 mt-1">Os pedidos aparecerão aqui quando criados</p>
-              </div>
-            )}
-          </div>
-        </div>
+        )}
 
         {/* Low Stock Products */}
-        <div className="bg-white/80 backdrop-blur-xl rounded-2xl shadow-soft border border-white/20 overflow-hidden">
-          <div className="p-6 border-b border-white/20 bg-gradient-to-r from-warning-50 to-warning-100/50">
-            <div className="flex items-center space-x-3">
-              <div className="p-2 bg-warning-100 rounded-lg">
-                <AlertTriangle className="h-5 w-5 text-warning-600" />
+        {lowStockData && (
+          <div className="bg-white/80 backdrop-blur-xl rounded-2xl shadow-soft border border-white/20 overflow-hidden">
+            <div className="p-6 border-b border-white/20 bg-gradient-to-r from-warning-50 to-warning-100/50">
+              <div className="flex items-center space-x-3">
+                <div className="p-2 bg-warning-100 rounded-lg">
+                  <AlertTriangle className="h-5 w-5 text-warning-600" />
+                </div>
+                <h2 className="text-xl font-semibold text-secondary-900">Estoque Baixo</h2>
               </div>
-              <h2 className="text-xl font-semibold text-secondary-900">Estoque Baixo</h2>
+            </div>
+            <div className="p-6">
+              {lowStockProducts.length > 0 ? (
+                <div className="space-y-4">
+                  {lowStockProducts && Array.isArray(lowStockProducts) && lowStockProducts.map((stock: any) => (
+                    <div key={stock.id} className="group flex items-center justify-between p-4 bg-gradient-to-r from-warning-50 to-warning-100/30 rounded-xl border border-warning-200 hover:shadow-medium transition-all duration-200 hover:scale-[1.02]">
+                      <div className="flex items-center space-x-4">
+                        <div className="w-10 h-10 bg-warning-100 rounded-lg flex items-center justify-center">
+                          <Package className="h-5 w-5 text-warning-600" />
+                        </div>
+                        <div>
+                          <p className="font-semibold text-secondary-900">{stock.product?.name || 'Produto'}</p>
+                          <p className="text-sm text-secondary-600">SKU: {stock.product?.sku || 'N/A'}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-bold text-warning-800">
+                          {stock.quantity} unidades
+                        </p>
+                        <p className="text-xs text-warning-600 font-medium">Estoque baixo</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <div className="w-16 h-16 bg-success-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                    <CheckCircle className="h-8 w-8 text-success-500" />
+                  </div>
+                  <p className="text-success-700 font-medium">Todos os produtos com estoque adequado</p>
+                  <p className="text-sm text-success-600 mt-1">Seu estoque está em dia!</p>
+                </div>
+              )}
             </div>
           </div>
-          <div className="p-6">
-            {lowStockProducts.length > 0 ? (
-              <div className="space-y-4">
-                {lowStockProducts && Array.isArray(lowStockProducts) && lowStockProducts.map((stock: any) => (
-                  <div key={stock.id} className="group flex items-center justify-between p-4 bg-gradient-to-r from-warning-50 to-warning-100/30 rounded-xl border border-warning-200 hover:shadow-medium transition-all duration-200 hover:scale-[1.02]">
-                    <div className="flex items-center space-x-4">
-                      <div className="w-10 h-10 bg-warning-100 rounded-lg flex items-center justify-center">
-                        <Package className="h-5 w-5 text-warning-600" />
-                      </div>
-                      <div>
-                        <p className="font-semibold text-secondary-900">{stock.product?.name || 'Produto'}</p>
-                        <p className="text-sm text-secondary-600">SKU: {stock.product?.sku || 'N/A'}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-bold text-warning-800">
-                        {stock.quantity} unidades
-                      </p>
-                      <p className="text-xs text-warning-600 font-medium">Estoque baixo</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-12">
-                <div className="w-16 h-16 bg-success-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                  <CheckCircle className="h-8 w-8 text-success-500" />
-                </div>
-                <p className="text-success-700 font-medium">Todos os produtos com estoque adequado</p>
-                <p className="text-sm text-success-600 mt-1">Seu estoque está em dia!</p>
-              </div>
-            )}
-          </div>
-        </div>
+        )}
       </div>
     </div>
   )

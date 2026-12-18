@@ -3,6 +3,11 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
 import { ReportsService } from './reports.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import {
+  AnyAuthenticated,
+  RequirePermission,
+} from '../../common/permissions/permissions.decorators';
 import {
   AuthUser,
   CurrentUser,
@@ -11,13 +16,14 @@ import { parseDateQuery } from '../../common/query';
 
 @ApiTags('Reports')
 @Controller('reports')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
   @Get('sales')
   @ApiOperation({ summary: 'Relatório de vendas' })
+  @RequirePermission('relatorios', 'view')
   async getSalesReport(
     @CurrentUser() user: AuthUser,
     @Query('startDate') startDate?: string,
@@ -32,6 +38,7 @@ export class ReportsController {
 
   @Get('purchases')
   @ApiOperation({ summary: 'Relatório de compras' })
+  @RequirePermission('relatorios', 'view')
   async getPurchaseReport(
     @CurrentUser() user: AuthUser,
     @Query('startDate') startDate?: string,
@@ -46,12 +53,14 @@ export class ReportsController {
 
   @Get('inventory')
   @ApiOperation({ summary: 'Relatório de estoque' })
+  @RequirePermission('relatorios', 'view')
   async getInventoryReport(@CurrentUser() user: AuthUser) {
     return this.reportsService.getInventoryReport(user.companyId);
   }
 
   @Get('financial')
   @ApiOperation({ summary: 'Relatório financeiro' })
+  @RequirePermission('relatorios', 'view')
   async getFinancialReport(
     @CurrentUser() user: AuthUser,
     @Query('startDate') startDate?: string,
@@ -66,7 +75,11 @@ export class ReportsController {
 
   @Get('dashboard')
   @ApiOperation({ summary: 'Dados do dashboard' })
+  @AnyAuthenticated()
   async getDashboardData(@CurrentUser() user: AuthUser) {
-    return this.reportsService.getDashboardData(user.companyId);
+    return this.reportsService.getDashboardData(
+      user.companyId,
+      user.role.permissions
+    );
   }
 }

@@ -17,19 +17,22 @@ import {
   ChevronRight
 } from 'lucide-react'
 import { useAuthStore } from '../stores/authStore'
+import { usePermissions } from '../hooks/usePermissions'
+import { filterByViewAccess } from '../lib/access'
+import type { Area } from '../lib/permissions'
 
 interface LayoutProps {
   children: React.ReactNode
 }
 
-const navigation = [
+const navigation: { name: string; href: string; icon: typeof Menu; color: string; area?: Area }[] = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, color: 'primary' },
-  { name: 'Produtos', href: '/products', icon: Package, color: 'accent' },
-  { name: 'Estoque', href: '/inventory', icon: Warehouse, color: 'success' },
-  { name: 'Parceiros', href: '/partners', icon: Users, color: 'warning' },
-  { name: 'Pedidos', href: '/orders', icon: ShoppingCart, color: 'danger' },
-  { name: 'Financeiro', href: '/financial', icon: DollarSign, color: 'success' },
-  { name: 'Relatórios', href: '/reports', icon: BarChart3, color: 'accent' },
+  { name: 'Produtos', href: '/products', icon: Package, color: 'accent', area: 'produtos' },
+  { name: 'Estoque', href: '/inventory', icon: Warehouse, color: 'success', area: 'estoque' },
+  { name: 'Parceiros', href: '/partners', icon: Users, color: 'warning', area: 'parceiros' },
+  { name: 'Pedidos', href: '/orders', icon: ShoppingCart, color: 'danger', area: 'pedidos' },
+  { name: 'Financeiro', href: '/financial', icon: DollarSign, color: 'success', area: 'financeiro' },
+  { name: 'Relatórios', href: '/reports', icon: BarChart3, color: 'accent', area: 'relatorios' },
   { name: 'Configurações', href: '/settings', icon: Settings, color: 'secondary' },
 ]
 
@@ -38,6 +41,8 @@ export function Layout({ children }: LayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const location = useLocation()
   const { user, logout } = useAuthStore()
+  const { role } = usePermissions()
+  const visibleNavigation = filterByViewAccess(navigation, role)
 
   const getColorClasses = (color: string, isActive: boolean) => {
     const colorMap = {
@@ -87,7 +92,7 @@ export function Layout({ children }: LayoutProps) {
             </button>
           </div>
           <nav className="flex-1 space-y-2 px-4 py-6">
-            {navigation && Array.isArray(navigation) && navigation.map((item) => {
+            {visibleNavigation.map((item) => {
               const isActive = location.pathname === item.href
               return (
                 <Link
@@ -133,7 +138,7 @@ export function Layout({ children }: LayoutProps) {
             </button>
           </div>
           <nav className="flex-1 space-y-2 px-4 py-6">
-            {navigation && Array.isArray(navigation) && navigation.map((item) => {
+            {visibleNavigation.map((item) => {
               const isActive = location.pathname === item.href
               return (
                 <Link

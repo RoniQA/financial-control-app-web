@@ -4,7 +4,11 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CompaniesService } from './companies.service';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard, Roles } from '../../common/guards/roles.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import {
+  AnyAuthenticated,
+  RequireAdmin,
+} from '../../common/permissions/permissions.decorators';
 import {
   AuthUser,
   CurrentUser,
@@ -16,19 +20,24 @@ import {
  */
 @ApiTags('Companies')
 @Controller('companies')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class CompaniesController {
   constructor(private readonly companiesService: CompaniesService) {}
 
   @Get('me')
   @ApiOperation({ summary: 'Obter a empresa do usuário logado' })
+  @AnyAuthenticated()
   async findMine(@CurrentUser() user: AuthUser) {
-    return this.companiesService.findById(user.companyId);
+    const company = await this.companiesService.findById(user.companyId);
+    if (user.role.isAdmin) return company;
+    // fiscalConfig holds the CSC and certificate data: admins only.
+    const { fiscalConfig: _fiscalConfig, ...publicCompany } = company;
+    return publicCompany;
   }
 
   @Patch('me')
-  @Roles('admin')
+  @RequireAdmin()
   @ApiOperation({ summary: 'Atualizar a empresa do usuário logado' })
   async updateMine(
     @Body() dto: UpdateCompanyDto,
