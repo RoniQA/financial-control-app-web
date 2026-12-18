@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { RoleInfo } from '../lib/permissions'
+import { queryClient } from '../lib/queryClient'
 
 export interface User {
   id: string
@@ -35,9 +36,17 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       ...signedOut,
-      login: (user, accessToken, refreshToken) => set({ user, accessToken, refreshToken, isAuthenticated: true }),
+      // Cached API data belongs to the previous account (possibly another company),
+      // so it is wiped whenever who is signed in changes.
+      login: (user, accessToken, refreshToken) => {
+        queryClient.clear()
+        set({ user, accessToken, refreshToken, isAuthenticated: true })
+      },
       setUser: (user) => set({ user }),
-      logout: () => set(signedOut),
+      logout: () => {
+        queryClient.clear()
+        set(signedOut)
+      },
       updateTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
     }),
     {
