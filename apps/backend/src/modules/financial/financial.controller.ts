@@ -24,6 +24,8 @@ import { CreatePaymentDto } from './dto/create-payment.dto';
 import { UpdatePaymentDto } from './dto/update-payment.dto';
 import { ApproveNotificationDto } from './dto/approve-notification.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import { RequirePermission } from '../../common/permissions/permissions.decorators';
 import {
   AuthUser,
   CurrentUser,
@@ -32,7 +34,7 @@ import { parseDateQuery } from '../../common/query';
 
 @ApiTags('Financial')
 @Controller('financial')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class FinancialController {
   constructor(private readonly financialService: FinancialService) {}
@@ -40,6 +42,7 @@ export class FinancialController {
   @Post('payments')
   @ApiOperation({ summary: 'Criar novo pagamento' })
   @ApiResponse({ status: 201, description: 'Pagamento criado com sucesso' })
+  @RequirePermission('financeiro', 'edit')
   async createPayment(
     @Body() dto: CreatePaymentDto,
     @CurrentUser() user: AuthUser
@@ -51,6 +54,7 @@ export class FinancialController {
   @ApiOperation({
     summary: 'Listar pagamentos (filtros: type, method, status=PAID|OPEN)',
   })
+  @RequirePermission('financeiro', 'view')
   async findAllPayments(
     @Query() filters: PaymentFilters,
     @CurrentUser() user: AuthUser
@@ -60,6 +64,7 @@ export class FinancialController {
 
   @Get('payments/:id')
   @ApiOperation({ summary: 'Obter pagamento por ID' })
+  @RequirePermission('financeiro', 'view')
   async findPaymentById(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser
@@ -69,6 +74,7 @@ export class FinancialController {
 
   @Patch('payments/:id')
   @ApiOperation({ summary: 'Atualizar pagamento (paidAt: null reabre)' })
+  @RequirePermission('financeiro', 'edit')
   async updatePayment(
     @Param('id') id: string,
     @Body() dto: UpdatePaymentDto,
@@ -80,6 +86,7 @@ export class FinancialController {
   // Route decorators on one method overwrite each other in Nest, so PUT needs its own handler.
   @Put('payments/:id')
   @ApiOperation({ summary: 'Atualizar pagamento (mesmo que PATCH)' })
+  @RequirePermission('financeiro', 'edit')
   async replacePayment(
     @Param('id') id: string,
     @Body() dto: UpdatePaymentDto,
@@ -90,12 +97,14 @@ export class FinancialController {
 
   @Delete('payments/:id')
   @ApiOperation({ summary: 'Remover pagamento' })
+  @RequirePermission('financeiro', 'edit')
   async removePayment(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.financialService.removePayment(id, user.companyId);
   }
 
   @Get('cash-flow')
   @ApiOperation({ summary: 'Obter fluxo de caixa' })
+  @RequirePermission('financeiro', 'view')
   async getCashFlow(
     @CurrentUser() user: AuthUser,
     @Query('startDate') startDate?: string,
@@ -110,6 +119,7 @@ export class FinancialController {
 
   @Get('notifications')
   @ApiOperation({ summary: 'Obter notificações financeiras pendentes' })
+  @RequirePermission('financeiro', 'view')
   async getFinancialNotifications(@CurrentUser() user: AuthUser) {
     return this.financialService.getFinancialNotifications(user.companyId);
   }
@@ -119,6 +129,7 @@ export class FinancialController {
   @ApiOperation({
     summary: 'Aprovar notificação financeira (cria pagamento quitado)',
   })
+  @RequirePermission('financeiro', 'edit')
   async approveFinancialNotification(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
@@ -134,6 +145,7 @@ export class FinancialController {
   @Post('notifications/:id/reject')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rejeitar notificação financeira' })
+  @RequirePermission('financeiro', 'edit')
   async rejectFinancialNotification(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser
@@ -146,6 +158,7 @@ export class FinancialController {
 
   @Get('balance')
   @ApiOperation({ summary: 'Saldo (quitados) e valores em aberto da empresa' })
+  @RequirePermission('financeiro', 'view')
   async getCompanyBalance(@CurrentUser() user: AuthUser) {
     return this.financialService.getCompanyBalance(user.companyId);
   }

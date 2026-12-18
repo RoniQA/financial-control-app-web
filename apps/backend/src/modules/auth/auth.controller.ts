@@ -20,6 +20,8 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import { AnyAuthenticated } from '../../common/permissions/permissions.decorators';
 import {
   AuthUser,
   CurrentUser,
@@ -62,9 +64,10 @@ export class AuthController {
   }
 
   @Get('profile')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Obter perfil do usuário logado' })
+  @AnyAuthenticated()
   async getProfile(@CurrentUser() user: AuthUser) {
     return user;
   }

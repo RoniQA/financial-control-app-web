@@ -5,7 +5,10 @@ import { CompaniesService } from './companies.service';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/permissions/permissions.guard';
-import { RequireAdmin } from '../../common/permissions/permissions.decorators';
+import {
+  AnyAuthenticated,
+  RequireAdmin,
+} from '../../common/permissions/permissions.decorators';
 import {
   AuthUser,
   CurrentUser,
@@ -24,6 +27,7 @@ export class CompaniesController {
 
   @Get('me')
   @ApiOperation({ summary: 'Obter a empresa do usuário logado' })
+  @AnyAuthenticated()
   async findMine(@CurrentUser() user: AuthUser) {
     return this.companiesService.findById(user.companyId);
   }

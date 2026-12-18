@@ -33,7 +33,7 @@ const roleOf = (name: string) => {
   };
 };
 
-const users = {
+const users: Record<string, ReturnType<typeof makeUser>> = {
   adminA: {
     id: 'admin-a',
     email: 'admin@a.com',
@@ -59,6 +59,46 @@ const users = {
     role: roleOf('Vendas'),
   },
 };
+const makeUser = (id: string, role: any) => ({
+  id,
+  email: `${id}@a.com`,
+  firstName: id,
+  lastName: 'A',
+  companyId: 'company-a',
+  isActive: true,
+  deletedAt: null,
+  failedLogins: 0,
+  lockedUntil: null,
+  role,
+});
+const customRole = (name: string, only: Record<string, string>) => ({
+  id: `role-${name}`,
+  name,
+  isAdmin: false,
+  permissions: {
+    produtos: 'none',
+    estoque: 'none',
+    parceiros: 'none',
+    pedidos: 'none',
+    financeiro: 'none',
+    relatorios: 'none',
+    ...only,
+  },
+});
+Object.assign(users, {
+  viewerA: makeUser('viewer-a', roleOf('Somente consulta')),
+  stockA: makeUser('stock-a', roleOf('Estoque')),
+  financeA: makeUser('finance-a', roleOf('Financeiro')),
+  ordersOnlyA: makeUser(
+    'orders-only-a',
+    customRole('So pedidos', { pedidos: 'view' })
+  ),
+  financeEditOnlyA: makeUser(
+    'finance-edit-a',
+    customRole('So financeiro', { financeiro: 'edit' })
+  ),
+});
+
 const productOfB = {
   id: 'product-b',
   companyId: 'company-b',
@@ -88,6 +128,7 @@ function makePrisma(passwordHash: string) {
     },
     product: {
       findMany: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(7),
       findFirst: jest.fn(({ where }) =>
         Promise.resolve(
           where.id === productOfB.id && where.companyId === productOfB.companyId
@@ -96,7 +137,28 @@ function makePrisma(passwordHash: string) {
         )
       ),
     },
-    payment: { findFirst: jest.fn().mockResolvedValue(null) },
+    payment: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    partner: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue(null),
+      count: jest.fn().mockResolvedValue(0),
+    },
+    order: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue(null),
+      count: jest.fn().mockResolvedValue(0),
+    },
+    invoice: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findFirst: jest.fn().mockResolvedValue(null),
+      count: jest.fn().mockResolvedValue(3),
+    },
+    stock: { findMany: jest.fn().mockResolvedValue([]) },
+    stockMove: { findMany: jest.fn().mockResolvedValue([]) },
+    warehouse: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn((fn) => fn(prisma)),
   };
   return prisma;
@@ -108,16 +170,16 @@ describe('API (e2e, Prisma mocked)', () => {
   let http: ReturnType<typeof request>;
 
   // Login is rate-limited (10/min), so each user logs in once and tokens are reused.
-  const tokens: Record<string, string> = {};
+  const bodies: Record<string, any> = {};
   const login = async (email: string) => {
-    if (!tokens[email]) {
+    if (!bodies[email]) {
       const res = await http
         .post('/api/auth/login')
         .send({ email, password: PASSWORD })
         .expect(200);
-      tokens[email] = res.body.accessToken;
+      bodies[email] = res.body;
     }
-    return tokens[email];
+    return bodies[email].accessToken as string;
   };
 
   beforeAll(async () => {
@@ -146,10 +208,8 @@ describe('API (e2e, Prisma mocked)', () => {
   });
 
   it('logs in without returning the password hash', async () => {
-    const res = await http
-      .post('/api/auth/login')
-      .send({ email: users.adminA.email, password: PASSWORD })
-      .expect(200);
+    await login(users.adminA.email);
+    const res = { body: bodies[users.adminA.email] };
     expect(res.body.accessToken).toEqual(expect.any(String));
     expect(res.body.user).toEqual(
       expect.objectContaining({ id: 'admin-a', companyId: 'company-a' })
@@ -160,10 +220,8 @@ describe('API (e2e, Prisma mocked)', () => {
   });
 
   it('returns the role permissions on login', async () => {
-    const res = await http
-      .post('/api/auth/login')
-      .send({ email: users.sellerA.email, password: PASSWORD })
-      .expect(200);
+    await login(users.sellerA.email);
+    const res = { body: bodies[users.sellerA.email] };
     expect(res.body.user.role.permissions.financeiro).toBe('none');
     expect(res.body.user.role.isAdmin).toBe(false);
   });
@@ -197,7 +255,7 @@ describe('API (e2e, Prisma mocked)', () => {
   });
 
   it('rejects companyId in the request body', async () => {
-    const token = await login(users.sellerA.email);
+    const token = await login(users.adminA.email);
     const res = await http
       .post('/api/products')
       .set('Authorization', `Bearer ${token}`)
@@ -224,7 +282,7 @@ describe('API (e2e, Prisma mocked)', () => {
   });
 
   it('accepts PUT on payments (used by the frontend) as well as PATCH', async () => {
-    const token = await login(users.sellerA.email);
+    const token = await login(users.adminA.email);
     for (const method of ['put', 'patch'] as const) {
       const res = await http[method]('/api/financial/payments/missing')
         .set('Authorization', `Bearer ${token}`)
@@ -242,6 +300,73 @@ describe('API (e2e, Prisma mocked)', () => {
       .send({ version: '9.0', data: { padding: 'x'.repeat(300_000) } })
       .expect(400);
     expect(res.body.message).toBe('Versão de backup não suportada');
+  });
+
+  describe('permission matrix', () => {
+    const profiles = {
+      viewer: users.viewerA.email,
+      seller: users.sellerA.email,
+      stock: users.stockA.email,
+      finance: users.financeA.email,
+    } as const;
+    type P = keyof typeof profiles;
+    const OK = true;
+    const NO = false;
+    // [method, path, viewer, seller, stock, finance] ; true = not 403
+    const matrix: [string, string, boolean, boolean, boolean, boolean][] = [
+      ['get', '/api/products', OK, OK, OK, OK],
+      ['post', '/api/products', NO, NO, OK, NO],
+      ['post', '/api/inventory/stock-moves', NO, NO, OK, NO],
+      ['get', '/api/financial/payments', OK, NO, NO, OK],
+      ['post', '/api/financial/payments', NO, NO, NO, OK],
+      ['post', '/api/orders', NO, OK, NO, NO],
+      ['get', '/api/partners', OK, OK, OK, OK],
+      ['delete', '/api/partners/x', NO, OK, NO, NO],
+      ['get', '/api/invoices', OK, NO, NO, OK],
+      ['get', '/api/reports/sales', OK, OK, OK, OK],
+      ['get', '/api/backup/export', NO, NO, NO, NO],
+      ['get', '/api/warehouses', OK, OK, OK, OK],
+    ];
+    const cases = matrix.flatMap(([method, path, ...expected]) =>
+      (Object.keys(profiles) as P[]).map(
+        (profile, i) => [method, path, profile, expected[i]] as const
+      )
+    );
+
+    it.each(cases)(
+      '%s %s as %s -> allowed=%s',
+      async (method, path, profile, allowed) => {
+        const token = await login(profiles[profile]);
+        const res = await (http as any)
+          [method](path)
+          .set('Authorization', `Bearer ${token}`)
+          .send({});
+        if (allowed) expect(res.status).not.toBe(403);
+        else expect(res.status).toBe(403);
+      }
+    );
+
+    it('opens the support lists to a profile with only orders view', async () => {
+      const token = await login(users.ordersOnlyA.email);
+      const get = (path: string) =>
+        http.get(path).set('Authorization', `Bearer ${token}`);
+      expect((await get('/api/products')).status).not.toBe(403);
+      expect((await get('/api/partners')).status).not.toBe(403);
+      expect((await get('/api/products/sku/x')).status).toBe(403);
+    });
+
+    it('filters the dashboard by the profile permissions', async () => {
+      const token = await login(users.financeEditOnlyA.email);
+      const res = await http
+        .get('/api/reports/dashboard')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(res.body.totals.invoices).toBe(3);
+      expect(res.body.totals).not.toHaveProperty('products');
+      expect(res.body.totals).not.toHaveProperty('orders');
+      expect(res.body).not.toHaveProperty('recentOrders');
+      expect(res.body).not.toHaveProperty('lowStockProducts');
+    });
   });
 
   it('rate-limits the login route', async () => {

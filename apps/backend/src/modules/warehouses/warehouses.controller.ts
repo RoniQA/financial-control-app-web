@@ -12,10 +12,12 @@ import {
 
 import { WarehousesService } from './warehouses.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import { AnyAuthenticated } from '../../common/permissions/permissions.decorators';
 
 @ApiTags('Warehouses')
 @Controller('warehouses')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class WarehousesController {
   constructor(private readonly warehousesService: WarehousesService) {}
@@ -23,6 +25,7 @@ export class WarehousesController {
   @Get('default')
   @ApiOperation({ summary: 'Obter warehouse padrão da empresa' })
   @ApiResponse({ status: 200, description: 'Warehouse padrão encontrado' })
+  @AnyAuthenticated()
   async getDefaultWarehouse(@CurrentUser() user: AuthUser) {
     return this.warehousesService.getDefaultWarehouse(user.companyId);
   }
@@ -30,6 +33,7 @@ export class WarehousesController {
   @Get()
   @ApiOperation({ summary: 'Listar warehouses da empresa' })
   @ApiResponse({ status: 200, description: 'Lista de warehouses' })
+  @AnyAuthenticated()
   async getAllWarehouses(@CurrentUser() user: AuthUser) {
     return this.warehousesService.getAllWarehouses(user.companyId);
   }

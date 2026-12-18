@@ -9,6 +9,8 @@ import {
 import { InventoryService } from './inventory.service';
 import { CreateStockMoveDto } from './dto/create-stock-move.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import { RequirePermission } from '../../common/permissions/permissions.decorators';
 import {
   AuthUser,
   CurrentUser,
@@ -16,7 +18,7 @@ import {
 
 @ApiTags('Inventory')
 @Controller('inventory')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class InventoryController {
   constructor(private readonly inventoryService: InventoryService) {}
@@ -25,6 +27,7 @@ export class InventoryController {
   @ApiOperation({ summary: 'Criar movimentação de estoque' })
   @ApiResponse({ status: 201, description: 'Movimentação criada com sucesso' })
   @ApiResponse({ status: 400, description: 'Estoque insuficiente' })
+  @RequirePermission('estoque', 'edit')
   async createStockMove(
     @Body() dto: CreateStockMoveDto,
     @CurrentUser() user: AuthUser
@@ -34,6 +37,7 @@ export class InventoryController {
 
   @Get('stock-moves')
   @ApiOperation({ summary: 'Listar movimentações de estoque' })
+  @RequirePermission('estoque', 'view')
   async getStockMoves(
     @CurrentUser() user: AuthUser,
     @Query('productId') productId?: string,
@@ -48,6 +52,7 @@ export class InventoryController {
 
   @Get('summary')
   @ApiOperation({ summary: 'Resumo do estoque' })
+  @RequirePermission('estoque', 'view')
   async getStockSummary(@CurrentUser() user: AuthUser) {
     return this.inventoryService.getStockSummary(user.companyId);
   }
