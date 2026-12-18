@@ -7,6 +7,8 @@ import {
   Param,
   Delete,
   UseGuards,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -18,6 +20,7 @@ import {
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/permissions/permissions.guard';
 import { RequireAdmin } from '../../common/permissions/permissions.decorators';
@@ -61,7 +64,7 @@ export class UsersController {
     @Body() dto: UpdateUserDto,
     @CurrentUser() user: AuthUser
   ) {
-    return this.usersService.update(id, dto, user.companyId);
+    return this.usersService.update(id, dto, user.companyId, user.id);
   }
 
   @Delete(':id')
@@ -70,23 +73,15 @@ export class UsersController {
     return this.usersService.remove(id, user.companyId, user.id);
   }
 
-  @Post(':id/roles/:roleId')
-  @ApiOperation({ summary: 'Atribuir perfil ao usuário' })
-  async assignRole(
-    @Param('id') userId: string,
-    @Param('roleId') roleId: string,
+  @Post(':id/reset-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Redefinir a senha de um usuário da empresa' })
+  @ApiResponse({ status: 204, description: 'Senha redefinida' })
+  async resetPassword(
+    @Param('id') id: string,
+    @Body() dto: ResetPasswordDto,
     @CurrentUser() user: AuthUser
   ) {
-    return this.usersService.assignRole(userId, roleId, user.companyId);
-  }
-
-  @Delete(':id/roles/:roleId')
-  @ApiOperation({ summary: 'Remover perfil do usuário' })
-  async removeRole(
-    @Param('id') userId: string,
-    @Param('roleId') roleId: string,
-    @CurrentUser() user: AuthUser
-  ) {
-    return this.usersService.removeRole(userId, roleId, user.companyId);
+    await this.usersService.resetPassword(id, dto.password, user.companyId);
   }
 }

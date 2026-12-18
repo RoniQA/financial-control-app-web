@@ -12,6 +12,7 @@ import { BCRYPT_ROUNDS, UsersService } from '../users/users.service';
 import { PrismaService } from '../../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
 
 export const MAX_FAILED_LOGINS = 5;
@@ -135,6 +136,22 @@ export class AuthService {
     });
 
     return user;
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, isActive: true, deletedAt: null },
+      select: { id: true, password: true },
+    });
+    if (!user) throw new UnauthorizedException('Token inválido');
+
+    const matches = await bcrypt.compare(dto.currentPassword, user.password);
+    if (!matches) throw new BadRequestException('Senha atual incorreta');
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { password: await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS) },
+    });
   }
 
   async refreshToken(refreshToken: string) {

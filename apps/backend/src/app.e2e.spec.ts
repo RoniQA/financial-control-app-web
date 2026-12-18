@@ -124,6 +124,7 @@ function makePrisma(passwordHash: string) {
         });
       }),
       findMany: jest.fn().mockResolvedValue([]),
+      findUnique: jest.fn().mockResolvedValue(null),
       update: jest.fn().mockResolvedValue({}),
     },
     product: {
@@ -308,6 +309,48 @@ describe('API (e2e, Prisma mocked)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ name: 'Novo', permissions: { inexistente: 'view' } })
       .expect(400);
+  });
+
+  it('returns 404 when creating a user with a role that does not exist', async () => {
+    const token = await login(users.adminA.email);
+    const res = await http
+      .post('/api/users')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        email: 'novo@a.com',
+        password: 'senha-inicial-1',
+        firstName: 'Novo',
+        lastName: 'A',
+        roleId: 'role-inexistente',
+      })
+      .expect(404);
+    expect(res.body.message).toBe('Perfil não encontrado');
+  });
+
+  it('restricts password reset to admins', async () => {
+    const token = await login(users.sellerA.email);
+    await http
+      .post('/api/users/x/reset-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ password: 'nova-senha-1' })
+      .expect(403);
+  });
+
+  it('requires a token to change the own password', async () => {
+    await http
+      .patch('/api/auth/me/password')
+      .send({ currentPassword: PASSWORD, newPassword: 'nova-senha-1' })
+      .expect(401);
+  });
+
+  it('rejects a wrong current password on the own password change', async () => {
+    const token = await login(users.sellerA.email);
+    const res = await http
+      .patch('/api/auth/me/password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ currentPassword: 'errada-123', newPassword: 'nova-senha-1' })
+      .expect(400);
+    expect(res.body.message).toBe('Senha atual incorreta');
   });
 
   it('accepts PUT on payments (used by the frontend) as well as PATCH', async () => {
