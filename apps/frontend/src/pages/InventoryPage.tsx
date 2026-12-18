@@ -32,8 +32,8 @@ export function InventoryPage() {
       const response = await api.get('/products')
       return response.data
     },
-    // Only feeds the "new movement" product picker; /products needs the produtos area.
-    enabled: canEdit && can('produtos', 'view'),
+    // Only feeds the "new movement" product picker. The backend serves GET /products to estoque too.
+    enabled: canEdit,
   })
 
   // Filter stock data based on selected filter
