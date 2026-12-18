@@ -1,12 +1,23 @@
-import { Controller, Get, UseGuards, Request } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Controller, Get, UseGuards } from '@nestjs/common';
+import {
+  AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 
 import { WarehousesService } from './warehouses.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import { AnyAuthenticated } from '../../common/permissions/permissions.decorators';
 
 @ApiTags('Warehouses')
 @Controller('warehouses')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class WarehousesController {
   constructor(private readonly warehousesService: WarehousesService) {}
@@ -14,14 +25,16 @@ export class WarehousesController {
   @Get('default')
   @ApiOperation({ summary: 'Obter warehouse padrão da empresa' })
   @ApiResponse({ status: 200, description: 'Warehouse padrão encontrado' })
-  async getDefaultWarehouse(@Request() req: any) {
-    return this.warehousesService.getDefaultWarehouse(req.user.companyId);
+  @AnyAuthenticated()
+  async getDefaultWarehouse(@CurrentUser() user: AuthUser) {
+    return this.warehousesService.getDefaultWarehouse(user.companyId);
   }
 
   @Get()
   @ApiOperation({ summary: 'Listar warehouses da empresa' })
   @ApiResponse({ status: 200, description: 'Lista de warehouses' })
-  async getAllWarehouses(@Request() req: any) {
-    return this.warehousesService.getAllWarehouses(req.user.companyId);
+  @AnyAuthenticated()
+  async getAllWarehouses(@CurrentUser() user: AuthUser) {
+    return this.warehousesService.getAllWarehouses(user.companyId);
   }
 }

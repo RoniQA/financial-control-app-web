@@ -1,9 +1,21 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNumber, IsOptional } from 'class-validator';
+import {
+  IsString,
+  IsNumber,
+  IsOptional,
+  IsIn,
+  IsPositive,
+} from 'class-validator';
+import { STOCK_MOVE_TYPES } from '../../../common/domain';
 
 export class CreateStockMoveDto {
-  @ApiProperty({ example: 'IN', enum: ['IN', 'OUT', 'TRANSFER', 'ADJUSTMENT'] })
-  @IsString()
+  @ApiProperty({
+    example: 'IN',
+    enum: STOCK_MOVE_TYPES,
+    description:
+      'IN soma, OUT subtrai, ADJUSTMENT define o saldo absoluto do depósito',
+  })
+  @IsIn(STOCK_MOVE_TYPES)
   type: string;
 
   @ApiProperty({ example: 'product-id' })
@@ -16,14 +28,15 @@ export class CreateStockMoveDto {
 
   @ApiProperty({ example: 10 })
   @IsNumber()
+  @IsPositive()
   quantity: number;
 
-  @ApiProperty({ example: 25.50, required: false })
+  @ApiProperty({ example: 25.5, required: false })
   @IsOptional()
   @IsNumber()
   unitCost?: number;
 
-  @ApiProperty({ example: 255.00, required: false })
+  @ApiProperty({ example: 255.0, required: false })
   @IsOptional()
   @IsNumber()
   totalCost?: number;
@@ -53,4 +66,3 @@ export class CreateStockMoveDto {
   @IsString()
   reason?: string;
 }
-

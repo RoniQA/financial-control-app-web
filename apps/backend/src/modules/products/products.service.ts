@@ -1,189 +1,129 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { CreatePriceDto } from './dto/create-price.dto';
+
+const productInclude = {
+  prices: { orderBy: { createdAt: 'desc' }, take: 1 },
+  stocks: { include: { warehouse: true } },
+} satisfies Prisma.ProductInclude;
+
+export interface ProductFilters {
+  search?: string;
+  category?: string;
+  isActive?: string | boolean;
+}
 
 @Injectable()
 export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(createProductDto: CreateProductDto) {
-    console.log('🔍 ProductsService.create - createProductDto:', JSON.stringify(createProductDto, null, 2));
-    
-    // Check if SKU already exists for this company
-    const existingProduct = await this.prisma.product.findUnique({
-      where: {
-        companyId_sku: {
-          companyId: createProductDto.companyId,
-          sku: createProductDto.sku,
-        },
-      },
+  async create(dto: CreateProductDto, companyId: string) {
+    await this.assertSkuFree(companyId, dto.sku);
+    return this.prisma.product.create({
+      data: { ...dto, companyId },
+      include: productInclude,
     });
-
-    if (existingProduct) {
-      console.log('❌ SKU already exists:', createProductDto.sku);
-      throw new Error(`SKU '${createProductDto.sku}' já existe para esta empresa`);
-    }
-
-    console.log('✅ Creating product with data:', createProductDto);
-    const result = await this.prisma.product.create({
-      data: createProductDto,
-      include: {
-        prices: true,
-        stocks: {
-          include: {
-            warehouse: true,
-          },
-        },
-      },
-    });
-    
-    console.log('✅ Product created successfully:', JSON.stringify(result, null, 2));
-    return result;
   }
 
-  async findAll(companyId: string, filters?: any) {
-    console.log('🔍 ProductsService.findAll - companyId:', companyId, 'filters:', filters);
-    
-    const where: any = {
-      companyId,
-      deletedAt: null,
-    };
+  async findAll(companyId: string, filters: ProductFilters = {}) {
+    const where: Prisma.ProductWhereInput = { companyId, deletedAt: null };
 
-    if (filters?.search) {
+    if (filters.search) {
       where.OR = [
         { name: { contains: filters.search, mode: 'insensitive' } },
         { sku: { contains: filters.search, mode: 'insensitive' } },
         { description: { contains: filters.search, mode: 'insensitive' } },
       ];
     }
-
-    if (filters?.category) {
-      where.category = filters.category;
+    if (filters.category) where.category = filters.category;
+    // Query strings arrive as text: "false" must not be treated as truthy.
+    if (filters.isActive !== undefined && filters.isActive !== '') {
+      where.isActive = filters.isActive === true || filters.isActive === 'true';
     }
 
-    if (filters?.isActive !== undefined) {
-      where.isActive = filters.isActive;
-    }
-
-    console.log('🔍 ProductsService.findAll - where clause:', JSON.stringify(where, null, 2));
-
-    const result = await this.prisma.product.findMany({
+    return this.prisma.product.findMany({
       where,
-      include: {
-        prices: {
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-        },
-        stocks: {
-          include: {
-            warehouse: true,
-          },
-        },
-      },
+      include: productInclude,
       orderBy: { name: 'asc' },
     });
-
-    console.log('📦 ProductsService.findAll - found products:', result.length);
-    return result;
   }
 
-  async findById(id: string) {
-    const product = await this.prisma.product.findUnique({
-      where: { id },
+  async findById(id: string, companyId: string) {
+    const product = await this.prisma.product.findFirst({
+      where: { id, companyId, deletedAt: null },
       include: {
-        prices: {
-          orderBy: { createdAt: 'desc' },
-        },
-        stocks: {
-          include: {
-            warehouse: true,
-          },
-        },
+        prices: { orderBy: { createdAt: 'desc' } },
+        stocks: { include: { warehouse: true } },
       },
     });
-
-    if (!product) {
-      throw new NotFoundException('Produto não encontrado');
-    }
-
+    if (!product) throw new NotFoundException('Produto não encontrado');
     return product;
   }
 
   async findBySku(companyId: string, sku: string) {
-    return this.prisma.product.findUnique({
-      where: {
-        companyId_sku: {
-          companyId,
-          sku,
-        },
-      },
-      include: {
-        prices: {
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-        },
-        stocks: {
-          include: {
-            warehouse: true,
-          },
-        },
-      },
+    const product = await this.prisma.product.findFirst({
+      where: { companyId, sku, deletedAt: null },
+      include: productInclude,
     });
+    if (!product) throw new NotFoundException('Produto não encontrado');
+    return product;
   }
 
-  async update(id: string, updateProductDto: UpdateProductDto) {
-    await this.findById(id); // Check if product exists
+  async update(id: string, dto: UpdateProductDto, companyId: string) {
+    const current = await this.findById(id, companyId);
+    if (dto.sku && dto.sku !== current.sku)
+      await this.assertSkuFree(companyId, dto.sku);
 
     return this.prisma.product.update({
       where: { id },
-      data: updateProductDto,
-      include: {
-        prices: {
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-        },
-        stocks: {
-          include: {
-            warehouse: true,
-          },
-        },
-      },
+      data: dto,
+      include: productInclude,
     });
   }
 
-  async remove(id: string) {
-    await this.findById(id); // Check if product exists
-
-    return this.prisma.product.update({
+  async remove(id: string, companyId: string) {
+    await this.findById(id, companyId);
+    await this.prisma.product.update({
       where: { id },
       data: { deletedAt: new Date() },
     });
+    return { id };
   }
 
-  async updatePrice(productId: string, priceData: any) {
-    // Create new price entry
+  async addPrice(productId: string, dto: CreatePriceDto, companyId: string) {
+    await this.findById(productId, companyId);
     return this.prisma.productPrice.create({
       data: {
+        ...dto,
+        validFrom: dto.validFrom ? new Date(dto.validFrom) : undefined,
+        validTo: dto.validTo ? new Date(dto.validTo) : undefined,
         productId,
-        ...priceData,
       },
     });
   }
 
-  async getStock(productId: string, warehouseId?: string) {
-    const where: any = { productId };
-    
-    if (warehouseId) {
-      where.warehouseId = warehouseId;
-    }
-
+  async getStock(productId: string, companyId: string, warehouseId?: string) {
+    await this.findById(productId, companyId);
     return this.prisma.stock.findMany({
-      where,
-      include: {
-        warehouse: true,
-      },
+      where: { productId, ...(warehouseId && { warehouseId }) },
+      include: { warehouse: true },
     });
+  }
+
+  private async assertSkuFree(companyId: string, sku: string) {
+    // The unique index covers soft-deleted products too.
+    const existing = await this.prisma.product.findUnique({
+      where: { companyId_sku: { companyId, sku } },
+      select: { id: true },
+    });
+    if (existing)
+      throw new ConflictException(`SKU '${sku}' já existe para esta empresa`);
   }
 }
-

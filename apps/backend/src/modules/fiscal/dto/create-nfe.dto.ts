@@ -14,13 +14,12 @@ export class CreateNfeDto {
   @IsString()
   key: string;
 
-  @ApiProperty({ example: 'DRAFT', enum: ['DRAFT', 'SENT', 'AUTHORIZED', 'DENIED', 'CANCELLED'] })
+  @ApiProperty({
+    example: 'DRAFT',
+    enum: ['DRAFT', 'SENT', 'AUTHORIZED', 'DENIED', 'CANCELLED'],
+  })
   @IsString()
   status: string;
-
-  @ApiProperty({ example: 'company-id' })
-  @IsString()
-  companyId: string;
 
   @ApiProperty({ example: '<xml>...</xml>', required: false })
   @IsOptional()
@@ -42,4 +41,3 @@ export class CreateNfeDto {
   @IsString()
   error?: string;
 }
-

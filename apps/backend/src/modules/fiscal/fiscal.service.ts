@@ -1,72 +1,56 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateNfeDto } from './dto/create-nfe.dto';
+import { UpdateNfeStatusDto } from './dto/update-nfe-status.dto';
 
 @Injectable()
 export class FiscalService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createNfe(createNfeDto: CreateNfeDto) {
-    return this.prisma.nfeDocument.create({
-      data: createNfeDto,
+  async createNfe(dto: CreateNfeDto, companyId: string) {
+    const keyTaken = await this.prisma.nfeDocument.findUnique({
+      where: { key: dto.key },
+      select: { id: true },
     });
+    if (keyTaken)
+      throw new ConflictException('Já existe uma NF-e com esta chave');
+    return this.prisma.nfeDocument.create({ data: { ...dto, companyId } });
   }
 
-  async findAllNfe(companyId: string, filters?: any) {
-    const where: any = {
-      companyId,
-    };
-
-    if (filters?.status) {
-      where.status = filters.status;
-    }
-
+  async findAllNfe(companyId: string, status?: string) {
     return this.prisma.nfeDocument.findMany({
-      where,
+      where: { companyId, ...(status && { status }) },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async findNfeById(id: string) {
-    const nfe = await this.prisma.nfeDocument.findUnique({
-      where: { id },
+  async findNfeById(id: string, companyId: string) {
+    const nfe = await this.prisma.nfeDocument.findFirst({
+      where: { id, companyId },
     });
-
-    if (!nfe) {
-      throw new NotFoundException('NFe não encontrada');
-    }
-
+    if (!nfe) throw new NotFoundException('NFe não encontrada');
     return nfe;
   }
 
-  async updateNfeStatus(id: string, status: string, xmlContent?: string, protocol?: string) {
-    const updateData: any = { status };
-    
-    if (xmlContent) updateData.xmlContent = xmlContent;
-    if (protocol) updateData.protocol = protocol;
-    
-    if (status === 'AUTHORIZED') {
-      updateData.authorizedAt = new Date();
-    } else if (status === 'CANCELLED') {
-      updateData.cancelledAt = new Date();
-    }
+  async updateNfeStatus(
+    id: string,
+    dto: UpdateNfeStatusDto,
+    companyId: string
+  ) {
+    await this.findNfeById(id, companyId);
 
-    return this.prisma.nfeDocument.update({
-      where: { id },
-      data: updateData,
-    });
-  }
+    const data: Prisma.NfeDocumentUpdateInput = { status: dto.status };
+    if (dto.xmlContent) data.xmlContent = dto.xmlContent;
+    if (dto.protocol) data.protocol = dto.protocol;
+    if (dto.status === 'SENT') data.sentAt = new Date();
+    if (dto.status === 'AUTHORIZED') data.authorizedAt = new Date();
+    if (dto.status === 'CANCELLED') data.cancelledAt = new Date();
 
-  async createNfse(createNfseDto: any) {
-    return this.prisma.nfseDocument.create({
-      data: createNfseDto,
-    });
-  }
-
-  async createNfce(createNfceDto: any) {
-    return this.prisma.nfceDocument.create({
-      data: createNfceDto,
-    });
+    return this.prisma.nfeDocument.update({ where: { id }, data });
   }
 }
-

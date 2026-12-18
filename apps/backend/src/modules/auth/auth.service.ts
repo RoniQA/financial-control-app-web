@@ -1,13 +1,22 @@
-import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  BadRequestException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 
-import { UsersService } from '../users/users.service';
+import { ADMIN_ROLE_NAME, defaultRolesData } from '../../common/permissions/permissions';
+import { BCRYPT_ROUNDS, UsersService } from '../users/users.service';
 import { PrismaService } from '../../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
+
+export const MAX_FAILED_LOGINS = 5;
+export const LOCK_TIME_MS = 30 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
@@ -15,251 +24,179 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
-    private readonly prisma: PrismaService,
+    private readonly prisma: PrismaService
   ) {}
 
-  async validateUser(email: string, password: string): Promise<any> {
-    console.log('🔍 Validating user:', { email });
-    const user = await this.usersService.findByEmail(email);
-    console.log('🔍 User found:', { 
-      found: !!user, 
-      isActive: user?.isActive,
-      hasCompanyId: !!user?.companyId
-    });
-    
+  async validateUser(email: string, password: string) {
+    const user = await this.usersService.findByEmailForAuth(email);
+
     if (!user || !user.isActive) {
-      console.log('❌ User not found or inactive');
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
-    // Check if user is locked
     if (user.lockedUntil && user.lockedUntil > new Date()) {
-      console.log('❌ User is locked until:', user.lockedUntil);
       throw new UnauthorizedException('Usuário bloqueado temporariamente');
     }
 
     const isPasswordValid = await bcrypt.compare(password, user.password);
-    console.log('🔑 Password validation:', { isValid: isPasswordValid });
-    
     if (!isPasswordValid) {
-      console.log('❌ Invalid password');
-      // Increment failed login attempts
-      await this.incrementFailedLogins(user.id);
+      await this.registerFailedLogin(user.id, user.failedLogins);
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
-    // Reset failed login attempts on successful login
-    await this.resetFailedLogins(user.id);
-    
-    // Update last login
     await this.prisma.user.update({
       where: { id: user.id },
-      data: { lastLogin: new Date() },
+      data: { failedLogins: 0, lockedUntil: null, lastLogin: new Date() },
     });
 
-    const { password: _, ...result } = user;
-    return result;
+    return user;
   }
 
   async login(loginDto: LoginDto) {
-    console.log('🔐 Login attempt:', { email: loginDto.email });
-    
-    const user = await this.validateUser(loginDto.email, loginDto.password);
-    console.log('✅ User validated:', { 
-      id: user.id,
-      email: user.email,
-      companyId: user.companyId 
-    });
-    
-    const payload: JwtPayload = {
+    const validated = await this.validateUser(loginDto.email, loginDto.password);
+    const user = await this.usersService.findActiveForAuth(validated.id);
+    if (!user) throw new UnauthorizedException('Credenciais inválidas');
+    const tokens = this.issueTokens({
       sub: user.id,
       email: user.email,
       companyId: user.companyId,
-    };
-    console.log('🔑 JWT payload:', payload);
-
-    const accessToken = this.jwtService.sign(payload);
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
-      expiresIn: this.configService.get<string>('JWT_REFRESH_EXPIRES_IN', '7d'),
-    });
-    console.log('🎟️ Tokens generated:', { 
-      hasAccessToken: !!accessToken,
-      hasRefreshToken: !!refreshToken 
     });
 
-    const response = {
-      accessToken,
-      refreshToken,
+    return {
+      ...tokens,
       user: {
         id: user.id,
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
         companyId: user.companyId,
+        role: user.role,
       },
     };
-    
-    console.log('📤 Login response:', {
-      hasUser: !!response.user,
-      hasAccessToken: !!response.accessToken,
-      hasRefreshToken: !!response.refreshToken,
-      userDetails: {
-        id: response.user.id,
-        email: response.user.email,
-        companyId: response.user.companyId
-      }
-    });
-
-    return response;
   }
 
-  async register(registerDto: RegisterDto) {
-    const existingUser = await this.usersService.findByEmail(registerDto.email);
-    
+  async register(dto: RegisterDto) {
+    const existingUser = await this.usersService.findByEmailForAuth(dto.email);
     if (existingUser) {
       throw new BadRequestException('Email já está em uso');
     }
 
-    const hashedPassword = await bcrypt.hash(registerDto.password, 12);
-    
-    // Criar empresa padrão para o usuário
-    const company = await this.prisma.company.create({
-      data: {
-        name: `${registerDto.firstName} ${registerDto.lastName} - Empresa`,
-        cnpj: '00000000000000',
-        ie: '000000000',
-        email: registerDto.email,
-        phone: registerDto.phone || '(11) 99999-9999',
-        address: {
-          street: '',
-          number: '',
-          neighborhood: '',
-          city: '',
-          state: '',
-          zipCode: ''
-        }
-      }
-    });
-
-    // Criar warehouse padrão para a empresa
-    await this.prisma.warehouse.create({
-      data: {
-        name: 'Estoque Principal',
-        code: 'MAIN',
-        companyId: company.id,
-        address: {
-          street: '',
-          number: '',
-          neighborhood: '',
-          city: '',
-          state: '',
-          zipCode: ''
-        }
-      }
-    });
-
-    // Criar role de admin se não existir
-    let adminRole = await this.prisma.role.findFirst({
-      where: { name: 'admin' }
-    });
-    
-    if (!adminRole) {
-      adminRole = await this.prisma.role.create({
-        data: {
-          name: 'admin',
-          description: 'Administrador do sistema',
-          permissions: ['*']
-        }
+    if (dto.cnpj) {
+      const existingCompany = await this.prisma.company.findUnique({
+        where: { cnpj: dto.cnpj },
       });
+      if (existingCompany) throw new BadRequestException('CNPJ já cadastrado');
     }
-    
-    const user = await this.prisma.user.create({
-      data: {
-        ...registerDto,
-        password: hashedPassword,
-        companyId: company.id,
-      },
+
+    const hashedPassword = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const { companyName, cnpj, ...userData } = dto;
+
+    // Company, default warehouse, default roles and the admin user are created atomically:
+    // a failure in any step leaves nothing behind.
+    const user = await this.prisma.$transaction(async (tx) => {
+      const company = await tx.company.create({
+        data: {
+          name: companyName || `${dto.firstName} ${dto.lastName} - Empresa`,
+          cnpj: cnpj ?? null,
+          email: dto.email,
+          phone: dto.phone,
+        },
+      });
+
+      await tx.warehouse.create({
+        data: {
+          name: 'Estoque Principal',
+          code: 'MAIN',
+          companyId: company.id,
+        },
+      });
+
+      await tx.role.createMany({ data: defaultRolesData(company.id) });
+      const adminRole = await tx.role.findUniqueOrThrow({
+        where: { companyId_name: { companyId: company.id, name: ADMIN_ROLE_NAME } },
+      });
+
+      return tx.user.create({
+        data: {
+          ...userData,
+          password: hashedPassword,
+          companyId: company.id,
+          roles: { create: { roleId: adminRole.id } },
+        },
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          phone: true,
+          companyId: true,
+          createdAt: true,
+        },
+      });
     });
 
-    // Associar role de admin ao usuário
-    await this.prisma.userRole.create({
-      data: {
-        userId: user.id,
-        roleId: adminRole.id
-      }
-    });
+    return user;
+  }
 
-    const { password: _, ...result } = user;
-    return result;
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, isActive: true, deletedAt: null },
+      select: { id: true, password: true },
+    });
+    if (!user) throw new UnauthorizedException('Token inválido');
+
+    const matches = await bcrypt.compare(dto.currentPassword, user.password);
+    if (!matches) throw new BadRequestException('Senha atual incorreta');
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { password: await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS) },
+    });
   }
 
   async refreshToken(refreshToken: string) {
+    let payload: JwtPayload;
     try {
-      const payload = this.jwtService.verify(refreshToken, {
+      payload = this.jwtService.verify<JwtPayload>(refreshToken, {
         secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
       });
-
-      const user = await this.usersService.findById(payload.sub);
-      
-      if (!user || !user.isActive) {
-        throw new UnauthorizedException('Token inválido');
-      }
-
-      const newPayload: JwtPayload = {
-        sub: user.id,
-        email: user.email,
-        companyId: user.companyId,
-      };
-
-      const newAccessToken = this.jwtService.sign(newPayload);
-      const newRefreshToken = this.jwtService.sign(newPayload, {
-        secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
-        expiresIn: this.configService.get<string>('JWT_REFRESH_EXPIRES_IN', '7d'),
-      });
-
-      return {
-        accessToken: newAccessToken,
-        refreshToken: newRefreshToken,
-      };
-    } catch (error) {
+    } catch {
       throw new UnauthorizedException('Token inválido');
     }
+
+    const user = await this.usersService.findActiveForAuth(payload.sub);
+    if (!user) throw new UnauthorizedException('Token inválido');
+
+    return this.issueTokens({
+      sub: user.id,
+      email: user.email,
+      companyId: user.companyId,
+    });
   }
 
-  private async incrementFailedLogins(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-    });
-
-    if (!user) return;
-
-    const failedLogins = user.failedLogins + 1;
-    const maxAttempts = 5;
-    const lockTime = 30 * 60 * 1000; // 30 minutes
-
-    const updateData: any = {
-      failedLogins,
+  private issueTokens(payload: JwtPayload) {
+    return {
+      accessToken: this.jwtService.sign(payload),
+      refreshToken: this.jwtService.sign(payload, {
+        secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
+        expiresIn: this.configService.get<string>(
+          'JWT_REFRESH_EXPIRES_IN',
+          '7d'
+        ),
+      }),
     };
-
-    if (failedLogins >= maxAttempts) {
-      updateData.lockedUntil = new Date(Date.now() + lockTime);
-    }
-
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: updateData,
-    });
   }
 
-  private async resetFailedLogins(userId: string) {
+  private async registerFailedLogin(userId: string, previousFailures: number) {
+    const failedLogins = previousFailures + 1;
     await this.prisma.user.update({
       where: { id: userId },
       data: {
-        failedLogins: 0,
-        lockedUntil: null,
+        failedLogins,
+        ...(failedLogins >= MAX_FAILED_LOGINS && {
+          lockedUntil: new Date(Date.now() + LOCK_TIME_MS),
+        }),
       },
     });
   }
 }
-

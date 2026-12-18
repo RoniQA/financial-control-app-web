@@ -3,8 +3,29 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Search, Edit, Eye, Trash2, RefreshCw } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import api from '../services/api'
+import { usePermissions } from '../hooks/usePermissions'
 import { OrderFormModal } from '../components/OrderFormModal'
 import { OrderViewModal } from '../components/OrderViewModal'
+
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: 'Rascunho',
+  PENDING: 'Pendente',
+  APPROVED: 'Aprovado',
+  IN_SEPARATION: 'Em Separação',
+  IN_DELIVERY: 'Em Rota de Entrega',
+  COMPLETED: 'Concluído',
+  CANCELLED: 'Cancelado',
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  COMPLETED: 'bg-green-100 text-green-800',
+  PENDING: 'bg-yellow-100 text-yellow-800',
+  CANCELLED: 'bg-red-100 text-red-800',
+  APPROVED: 'bg-blue-100 text-blue-800',
+  IN_SEPARATION: 'bg-purple-100 text-purple-800',
+  IN_DELIVERY: 'bg-indigo-100 text-indigo-800',
+}
+const statusColor = (status: string) => STATUS_COLORS[status] || 'bg-gray-100 text-gray-800'
 
 export function OrdersPage() {
   const [search, setSearch] = useState('')
@@ -14,31 +35,23 @@ export function OrdersPage() {
   const [isViewModalOpen, setIsViewModalOpen] = useState(false)
   const [viewingOrder, setViewingOrder] = useState(null)
   const queryClient = useQueryClient()
+  const { can } = usePermissions()
+  const canEdit = can('pedidos', 'edit')
 
   const { data: orders, isLoading, refetch } = useQuery({
     queryKey: ['orders', search, statusFilter],
     queryFn: async () => {
-      console.log('🔍 Fetching orders with search:', search, 'status:', statusFilter)
       const response = await api.get('/orders', {
         params: { search, status: statusFilter }
       })
-      console.log('📦 Orders response:', response.data)
-      console.log('📦 Orders response type:', typeof response.data)
-      console.log('📦 Orders response isArray:', Array.isArray(response.data))
-      console.log('📦 Orders response length:', response.data?.length)
-      return response.data
+      return Array.isArray(response.data) ? response.data : []
     },
-    staleTime: 0, // Sempre considerar dados como stale
-    gcTime: 0, // Não manter cache
-    refetchOnWindowFocus: true, // Refetch when window gains focus
-    refetchOnMount: true, // Always refetch on mount
-    retry: 3, // Retry failed requests
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnMount: true,
+    retry: 3,
   })
-
-  console.log('📊 Orders state:', { orders, isLoading })
-  console.log('📊 Orders data type:', typeof orders)
-  console.log('📊 Orders isArray:', Array.isArray(orders))
-  console.log('📊 Orders length:', orders?.length)
 
   const handleCreateOrder = () => {
     setEditingOrder(null)
@@ -56,46 +69,39 @@ export function OrdersPage() {
   }
 
   const handleSuccess = () => {
-    console.log('🔄 Invalidating queries after order creation/update...')
-    console.log('Current orders before invalidation:', orders)
-    
     // Clear all caches related to orders
     queryClient.removeQueries({ queryKey: ['orders'] })
     queryClient.invalidateQueries({ queryKey: ['orders'] })
     queryClient.invalidateQueries({ queryKey: ['reports-dashboard'] })
     queryClient.invalidateQueries({ queryKey: ['inventory-summary'] })
-    
+
     // Force immediate refetch
     refetch()
-    
+
     // Force refetch with a small delay to ensure backend has processed the data
     setTimeout(() => {
       queryClient.refetchQueries({ queryKey: ['orders'] })
-      console.log('✅ Queries invalidated and refetched after delay')
     }, 500)
-    
+
     // Additional refetch after a longer delay as backup
     setTimeout(() => {
       queryClient.refetchQueries({ queryKey: ['orders'] })
-      console.log('✅ Backup refetch completed')
     }, 2000)
   }
 
   const handleStatusChange = async (orderId: string, newStatus: string) => {
     try {
-      console.log('=== CHANGING ORDER STATUS ===')
-      console.log('Order ID:', orderId)
-      console.log('New Status:', newStatus)
       
       await api.patch(`/orders/${orderId}`, { 
         status: newStatus
       })
       toast.success('Status atualizado com sucesso!')
       queryClient.invalidateQueries({ queryKey: ['orders'] })
+      queryClient.invalidateQueries({ queryKey: ['payments'] })
+      queryClient.invalidateQueries({ queryKey: ['company-balance'] })
       queryClient.invalidateQueries({ queryKey: ['reports-dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['inventory-summary'] })
     } catch (error: any) {
-      console.error('Error changing status:', error)
       toast.error(error.response?.data?.message || 'Erro ao atualizar status')
     }
   }
@@ -148,13 +154,15 @@ export function OrdersPage() {
             <RefreshCw className="h-4 w-4 mr-2" />
             Atualizar
           </button>
-          <button 
-            onClick={handleCreateOrder}
-            className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Novo Pedido
-          </button>
+          {canEdit && (
+            <button 
+              onClick={handleCreateOrder}
+              className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Novo Pedido
+            </button>
+          )}
         </div>
       </div>
 
@@ -238,33 +246,21 @@ export function OrdersPage() {
                     {order.partner?.name || 'N/A'}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <select
-                      value={order.status}
-                      onChange={(e) => handleStatusChange(order.id, e.target.value)}
-                      className={`text-xs font-semibold rounded-full border-0 focus:ring-2 focus:ring-blue-500 ${
-                        order.status === 'COMPLETED' 
-                          ? 'bg-green-100 text-green-800'
-                          : order.status === 'PENDING'
-                          ? 'bg-yellow-100 text-yellow-800'
-                          : order.status === 'CANCELLED'
-                          ? 'bg-red-100 text-red-800'
-                          : order.status === 'APPROVED'
-                          ? 'bg-blue-100 text-blue-800'
-                                                     : order.status === 'IN_SEPARATION'
-                           ? 'bg-purple-100 text-purple-800'
-                           : order.status === 'IN_DELIVERY'
-                           ? 'bg-indigo-100 text-indigo-800'
-                          : 'bg-gray-100 text-gray-800'
-                      }`}
-                    >
-                      <option value="DRAFT">Rascunho</option>
-                      <option value="PENDING">Pendente</option>
-                      <option value="APPROVED">Aprovado</option>
-                      <option value="IN_SEPARATION">Em Separação</option>
-             <option value="IN_DELIVERY">Em Rota de Entrega</option>
-                      <option value="COMPLETED">Concluído</option>
-                      <option value="CANCELLED">Cancelado</option>
-                    </select>
+                    {canEdit ? (
+                      <select
+                        value={order.status}
+                        onChange={(e) => handleStatusChange(order.id, e.target.value)}
+                        className={`text-xs font-semibold rounded-full border-0 focus:ring-2 focus:ring-blue-500 ${statusColor(order.status)}`}
+                      >
+                        {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className={`px-2 py-1 text-xs font-semibold rounded-full ${statusColor(order.status)}`}>
+                        {STATUS_LABELS[order.status] || order.status}
+                      </span>
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     R$ {order.total?.toFixed(2) || '0.00'}
@@ -281,20 +277,24 @@ export function OrdersPage() {
                       >
                         <Eye className="h-4 w-4" />
                       </button>
-                      <button 
-                        onClick={() => handleEditOrder(order)}
-                        className="text-green-600 hover:text-green-900"
-                        title="Editar pedido"
-                      >
-                        <Edit className="h-4 w-4" />
-                      </button>
-                      <button 
-                        onClick={() => handleDeleteOrder(order)}
-                        className="text-red-600 hover:text-red-900"
-                        title="Deletar pedido"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {canEdit && (
+                        <button 
+                          onClick={() => handleEditOrder(order)}
+                          className="text-green-600 hover:text-green-900"
+                          title="Editar pedido"
+                        >
+                          <Edit className="h-4 w-4" />
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button 
+                          onClick={() => handleDeleteOrder(order)}
+                          className="text-red-600 hover:text-red-900"
+                          title="Deletar pedido"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

@@ -1,12 +1,16 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { RoleInfo } from '../lib/permissions'
+import { queryClient } from '../lib/queryClient'
 
-interface User {
+export interface User {
   id: string
   email: string
   firstName: string
   lastName: string
   companyId: string
+  /** Missing in sessions persisted before roles existed; refreshProfile fills it. */
+  role?: RoleInfo | null
 }
 
 interface AuthState {
@@ -15,86 +19,45 @@ interface AuthState {
   refreshToken: string | null
   isAuthenticated: boolean
   login: (user: User, accessToken: string, refreshToken: string) => void
+  setUser: (user: User) => void
   logout: () => void
   updateTokens: (accessToken: string, refreshToken: string) => void
 }
 
-const storageKey = 'auth-storage-v1';
+/**
+ * Data from the frontend-only build. Kept on logout on purpose: the user may still
+ * need to export it and import it through Settings > Backup.
+ */
+export const LEGACY_LOCAL_DB_KEY = 'gestus-local-db-v1'
+
+const signedOut = { user: null, accessToken: null, refreshToken: null, isAuthenticated: false }
 
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
-      user: null,
-      accessToken: null,
-      refreshToken: null,
-      isAuthenticated: false,
+      ...signedOut,
+      // Cached API data belongs to the previous account (possibly another company),
+      // so it is wiped whenever who is signed in changes.
       login: (user, accessToken, refreshToken) => {
-        console.log('🔐 Login called with:', { 
-          userId: user?.id,
-          userEmail: user?.email,
-          companyId: user?.companyId,
-          hasAccessToken: !!accessToken,
-          hasRefreshToken: !!refreshToken 
-        });
-
-        const state = {
-          user,
-          accessToken,
-          refreshToken,
-          isAuthenticated: true,
-        };
-
-        // Salvar explicitamente no localStorage também
-        localStorage.setItem(storageKey, JSON.stringify({
-          state,
-          version: 0
-        }));
-
-        set(state);
+        queryClient.clear()
+        set({ user, accessToken, refreshToken, isAuthenticated: true })
       },
+      setUser: (user) => set({ user }),
       logout: () => {
-        console.log('🔓 Logout called');
-        localStorage.removeItem(storageKey);
-        set({
-          user: null,
-          accessToken: null,
-          refreshToken: null,
-          isAuthenticated: false,
-        });
+        queryClient.clear()
+        set(signedOut)
       },
-      updateTokens: (accessToken, refreshToken) => {
-        console.log('🔄 Updating tokens');
-        const currentState = useAuthStore.getState();
-        const newState = { 
-          ...currentState, 
-          accessToken, 
-          refreshToken 
-        };
-        
-        // Atualizar localStorage
-        localStorage.setItem(storageKey, JSON.stringify({
-          state: newState,
-          version: 0
-        }));
-        
-        set(newState);
-      },
+      updateTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
     }),
     {
-      name: storageKey,
-      skipHydration: true, // Vamos gerenciar a hidratação manualmente
-    }
-  )
-);
-
-// Hidratar o estado inicial do localStorage
-const savedAuth = localStorage.getItem(storageKey);
-if (savedAuth) {
-  try {
-    const { state } = JSON.parse(savedAuth);
-    useAuthStore.setState(state);
-  } catch (error) {
-    console.error('Failed to hydrate auth state:', error);
-  }
-}
-
+      // New key: the frontend-only build stored a fake session under "auth-storage-v1".
+      name: 'auth-storage-v2',
+      partialize: ({ user, accessToken, refreshToken, isAuthenticated }) => ({
+        user,
+        accessToken,
+        refreshToken,
+        isAuthenticated,
+      }),
+    },
+  ),
+)

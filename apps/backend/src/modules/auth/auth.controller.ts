@@ -1,62 +1,55 @@
-import { Controller, Post, Body, UseGuards, Get, Request } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  Controller,
+  Post,
+  Body,
+  UseGuards,
+  Get,
+  Patch,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import { AnyAuthenticated } from '../../common/permissions/permissions.decorators';
+import {
+  AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
+
+// Stricter limit than the global one for credential endpoints.
+const AUTH_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
 
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @Get('test')
-  @ApiOperation({ summary: 'Teste de conectividade' })
-  async test() {
-    console.log('🔍 Auth test endpoint called');
-    return {
-      message: 'Auth service is working',
-      timestamp: new Date().toISOString()
-    };
-  }
-
   @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(AUTH_THROTTLE)
   @ApiOperation({ summary: 'Login do usuário' })
   @ApiResponse({ status: 200, description: 'Login realizado com sucesso' })
   @ApiResponse({ status: 401, description: 'Credenciais inválidas' })
   async login(@Body() loginDto: LoginDto) {
-    console.log('📥 Login request received:', { email: loginDto.email });
-    
-    try {
-      const result = await this.authService.login(loginDto);
-      
-      console.log('📤 Login response:', {
-        hasUser: !!result.user,
-        hasAccessToken: !!result.accessToken,
-        hasRefreshToken: !!result.refreshToken,
-        userDetails: result.user ? {
-          id: result.user.id,
-          email: result.user.email,
-          companyId: result.user.companyId
-        } : null
-      });
-
-      // Validar a resposta antes de enviar
-      if (!result.user || !result.accessToken || !result.refreshToken) {
-        console.error('❌ Invalid login response:', result);
-        throw new Error('Invalid login response structure');
-      }
-
-      return result;
-    } catch (error) {
-      console.error('❌ Login error:', error);
-      throw error;
-    }
+    return this.authService.login(loginDto);
   }
 
   @Post('register')
-  @ApiOperation({ summary: 'Registro de novo usuário' })
+  @Throttle(AUTH_THROTTLE)
+  @ApiOperation({ summary: 'Registro de novo usuário e empresa' })
   @ApiResponse({ status: 201, description: 'Usuário criado com sucesso' })
   @ApiResponse({ status: 400, description: 'Dados inválidos' })
   async register(@Body() registerDto: RegisterDto) {
@@ -64,20 +57,36 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(AUTH_THROTTLE)
   @ApiOperation({ summary: 'Renovar token de acesso' })
-  @ApiResponse({ status: 200, description: 'Token renovado com sucesso' })
   @ApiResponse({ status: 401, description: 'Token inválido' })
-  async refresh(@Body('refreshToken') refreshToken: string) {
-    return this.authService.refreshToken(refreshToken);
+  async refresh(@Body() dto: RefreshTokenDto) {
+    return this.authService.refreshToken(dto.refreshToken);
   }
 
   @Get('profile')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Obter perfil do usuário logado' })
-  @ApiResponse({ status: 200, description: 'Perfil do usuário' })
-  async getProfile(@Request() req) {
-    return req.user;
+  @AnyAuthenticated()
+  async getProfile(@CurrentUser() user: AuthUser) {
+    return user;
+  }
+
+  @Patch('me/password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Throttle(AUTH_THROTTLE)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Trocar a própria senha' })
+  @ApiResponse({ status: 204, description: 'Senha alterada' })
+  @ApiResponse({ status: 400, description: 'Senha atual incorreta' })
+  @AnyAuthenticated()
+  async changePassword(
+    @Body() dto: ChangePasswordDto,
+    @CurrentUser() user: AuthUser
+  ) {
+    await this.authService.changePassword(user.id, dto);
   }
 }
-

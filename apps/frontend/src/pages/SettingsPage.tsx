@@ -13,10 +13,31 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
+import { BackupComponent } from '../components/BackupComponent'
 import { useThemeStore } from '../stores/themeStore'
+import { usePermissions } from '../hooks/usePermissions'
+import { UsersTab } from '../components/settings/UsersTab'
+import { RolesTab } from '../components/settings/RolesTab'
+import { AccountTab } from '../components/settings/AccountTab'
+
+type TabId = 'geral' | 'conta' | 'usuarios' | 'perfis' | 'backup'
 
 export function SettingsPage() {
   const { theme, setTheme } = useThemeStore()
+  const { isAdmin } = usePermissions()
+  const [tab, setTab] = useState<TabId>('geral')
+  const tabs: { id: TabId; label: string }[] = [
+    { id: 'geral', label: 'Geral' },
+    { id: 'conta', label: 'Minha conta' },
+    ...(isAdmin
+      ? [
+          { id: 'usuarios' as const, label: 'Usuários' },
+          { id: 'perfis' as const, label: 'Perfis' },
+          { id: 'backup' as const, label: 'Backup' },
+        ]
+      : []),
+  ]
+  const activeTab: TabId = tabs.some((t) => t.id === tab) ? tab : 'geral'
   const [notifications, setNotifications] = useState({
     email: true,
     push: false,
@@ -82,6 +103,29 @@ export function SettingsPage() {
         </div>
       </div>
 
+      <div role="tablist" className="flex gap-2 border-b border-secondary-200 dark:border-dark-border">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={activeTab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors ${
+              activeTab === t.id
+                ? 'border-primary-500 text-primary-700 dark:text-primary-400'
+                : 'border-transparent text-secondary-600 hover:text-secondary-900'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'conta' && <AccountTab />}
+      {activeTab === 'usuarios' && <UsersTab />}
+      {activeTab === 'perfis' && <RolesTab />}
+
+      {activeTab === 'geral' && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Aparência */}
         <Card variant="elevated" hover>
@@ -333,6 +377,14 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       </div>
+      )}
+
+      {/* Backup de Dados - Full Width */}
+      {activeTab === 'backup' && isAdmin && (
+        <Card variant="elevated" hover>
+          <BackupComponent />
+        </Card>
+      )}
     </div>
   )
 }

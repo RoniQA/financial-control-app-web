@@ -15,7 +15,7 @@ datasource db {
 model Company {
   id          String   @id @default(cuid())
   name        String
-  cnpj        String   @unique
+  cnpj        String?  @unique // Opcional no cadastro; Postgres permite varios NULL em indice unico
   ie          String?
   email       String
   phone       String?
@@ -27,6 +27,7 @@ model Company {
 
   // Relations
   users       User[]
+  roles       Role[]
   products    Product[]
   warehouses  Warehouse[]
   partners    Partner[]
@@ -77,15 +78,20 @@ model User {
 
 model Role {
   id          String   @id @default(cuid())
-  name        String   @unique
+  companyId   String
+  name        String
   description String?
-  permissions Json     // Array de permissões
+  permissions Json     // { produtos, estoque, parceiros, pedidos, financeiro, relatorios }: none | view | edit
+  isAdmin     Boolean  @default(false)
+  isSystem    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   // Relations
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   users       UserRole[]
 
+  @@unique([companyId, name])
   @@map("roles")
 }
 

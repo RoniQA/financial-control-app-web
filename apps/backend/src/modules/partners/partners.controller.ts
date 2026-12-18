@@ -1,14 +1,35 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Request } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 
-import { PartnersService } from './partners.service';
+import { PartnerFilters, PartnersService } from './partners.service';
 import { CreatePartnerDto } from './dto/create-partner.dto';
 import { UpdatePartnerDto } from './dto/update-partner.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import { RequirePermission } from '../../common/permissions/permissions.decorators';
+import {
+  AuthUser,
+  CurrentUser,
+} from '../../common/decorators/current-user.decorator';
 
 @ApiTags('Partners')
 @Controller('partners')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class PartnersController {
   constructor(private readonly partnersService: PartnersService) {}
@@ -16,39 +37,44 @@ export class PartnersController {
   @Post()
   @ApiOperation({ summary: 'Criar novo parceiro' })
   @ApiResponse({ status: 201, description: 'Parceiro criado com sucesso' })
-  async create(@Body() createPartnerDto: CreatePartnerDto, @Request() req: any) {
-    // Override companyId with the one from JWT token
-    createPartnerDto.companyId = req.user.companyId;
-    return this.partnersService.create(createPartnerDto);
+  @ApiResponse({ status: 409, description: 'Documento já cadastrado' })
+  @RequirePermission('parceiros', 'edit')
+  async create(@Body() dto: CreatePartnerDto, @CurrentUser() user: AuthUser) {
+    return this.partnersService.create(dto, user.companyId);
   }
 
   @Get()
   @ApiOperation({ summary: 'Listar parceiros' })
-  @ApiResponse({ status: 200, description: 'Lista de parceiros' })
-  async findAll(@Query() filters: any, @Request() req: any) {
-    const companyId = req.user.companyId;
-    return this.partnersService.findAll(companyId, filters);
+  @RequirePermission(['parceiros', 'pedidos', 'financeiro'], 'view')
+  async findAll(
+    @Query() filters: PartnerFilters,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.partnersService.findAll(user.companyId, filters);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Obter parceiro por ID' })
-  @ApiResponse({ status: 200, description: 'Parceiro encontrado' })
-  async findOne(@Param('id') id: string) {
-    return this.partnersService.findById(id);
+  @RequirePermission(['parceiros', 'pedidos', 'financeiro'], 'view')
+  async findOne(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.partnersService.findById(id, user.companyId);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Atualizar parceiro' })
-  @ApiResponse({ status: 200, description: 'Parceiro atualizado com sucesso' })
-  async update(@Param('id') id: string, @Body() updatePartnerDto: UpdatePartnerDto) {
-    return this.partnersService.update(id, updatePartnerDto);
+  @RequirePermission('parceiros', 'edit')
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdatePartnerDto,
+    @CurrentUser() user: AuthUser
+  ) {
+    return this.partnersService.update(id, dto, user.companyId);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Remover parceiro' })
-  @ApiResponse({ status: 200, description: 'Parceiro removido com sucesso' })
-  async remove(@Param('id') id: string) {
-    return this.partnersService.remove(id);
+  @RequirePermission('parceiros', 'edit')
+  async remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.partnersService.remove(id, user.companyId);
   }
 }
-

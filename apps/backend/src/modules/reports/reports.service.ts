@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
+import { userSummarySelect } from '../../common/selects';
+import {
+  Area,
+  hasLevel,
+  Permissions,
+} from '../../common/permissions/permissions';
 
 @Injectable()
 export class ReportsService {
@@ -9,13 +15,14 @@ export class ReportsService {
     const where: any = {
       companyId,
       type: 'SALE',
-      // Removed status filter to include all sales orders
+      deletedAt: null,
+      status: { not: 'CANCELLED' },
     };
 
-    if (startDate && endDate) {
+    if (startDate || endDate) {
       where.createdAt = {
-        gte: startDate,
-        lte: endDate,
+        ...(startDate && { gte: startDate }),
+        ...(endDate && { lte: endDate }),
       };
     }
 
@@ -44,6 +51,7 @@ export class ReportsService {
       where: {
         product: {
           companyId,
+          deletedAt: null,
         },
       },
       include: {
@@ -62,13 +70,14 @@ export class ReportsService {
     const where: any = {
       companyId,
       type: 'PURCHASE',
-      // Removed status filter to include all purchase orders
+      deletedAt: null,
+      status: { not: 'CANCELLED' },
     };
 
-    if (startDate && endDate) {
+    if (startDate || endDate) {
       where.createdAt = {
-        gte: startDate,
-        lte: endDate,
+        ...(startDate && { gte: startDate }),
+        ...(endDate && { lte: endDate }),
       };
     }
 
@@ -94,15 +103,19 @@ export class ReportsService {
     return result;
   }
 
-  async getFinancialReport(companyId: string, startDate?: Date, endDate?: Date) {
+  async getFinancialReport(
+    companyId: string,
+    startDate?: Date,
+    endDate?: Date
+  ) {
     const where: any = {
       companyId,
     };
 
-    if (startDate && endDate) {
+    if (startDate || endDate) {
       where.createdAt = {
-        gte: startDate,
-        lte: endDate,
+        ...(startDate && { gte: startDate }),
+        ...(endDate && { lte: endDate }),
       };
     }
 
@@ -118,7 +131,16 @@ export class ReportsService {
     });
   }
 
-  async getDashboardData(companyId: string) {
+  /**
+   * Only the sections the profile can see are queried and returned; a section
+   * without permission is absent from the response (not zero).
+   */
+  async getDashboardData(companyId: string, perms: Permissions) {
+    const can = (area: Area) => hasLevel(perms, area, 'view');
+    const canProducts = can('produtos') || can('estoque');
+    const where = { companyId, deletedAt: null };
+    const none = Promise.resolve(undefined);
+
     const [
       totalProducts,
       totalPartners,
@@ -127,55 +149,51 @@ export class ReportsService {
       recentOrders,
       lowStockProducts,
     ] = await Promise.all([
-      this.prisma.product.count({
-        where: { companyId, deletedAt: null },
-      }),
-      this.prisma.partner.count({
-        where: { companyId, deletedAt: null },
-      }),
-      this.prisma.order.count({
-        where: { companyId, deletedAt: null },
-      }),
-      this.prisma.invoice.count({
-        where: { companyId, deletedAt: null },
-      }),
-      this.prisma.order.findMany({
-        where: { companyId, deletedAt: null },
-        include: {
-          partner: true,
-          user: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      }),
-      this.prisma.stock.findMany({
-        where: {
-          product: {
-            companyId,
-            deletedAt: null,
-          },
-          quantity: {
-            lte: 10, // Low stock threshold
-          },
-        },
-        include: {
-          product: true,
-          warehouse: true,
-        },
-        take: 10,
-      }),
+      canProducts ? this.prisma.product.count({ where }) : none,
+      can('parceiros') ? this.prisma.partner.count({ where }) : none,
+      can('pedidos') ? this.prisma.order.count({ where }) : none,
+      can('financeiro') ? this.prisma.invoice.count({ where }) : none,
+      can('pedidos')
+        ? this.prisma.order.findMany({
+            where,
+            include: {
+              partner: true,
+              user: { select: userSummarySelect },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 5,
+          })
+        : none,
+      canProducts
+        ? this.prisma.stock.findMany({
+            where: {
+              product: {
+                companyId,
+                deletedAt: null,
+              },
+              quantity: {
+                lte: 10, // Low stock threshold
+              },
+            },
+            include: {
+              product: true,
+              warehouse: true,
+            },
+            take: 10,
+          })
+        : none,
     ]);
 
+    const totals: Record<string, number> = {};
+    if (totalProducts !== undefined) totals.products = totalProducts;
+    if (totalPartners !== undefined) totals.partners = totalPartners;
+    if (totalOrders !== undefined) totals.orders = totalOrders;
+    if (totalInvoices !== undefined) totals.invoices = totalInvoices;
+
     return {
-      totals: {
-        products: totalProducts,
-        partners: totalPartners,
-        orders: totalOrders,
-        invoices: totalInvoices,
-      },
-      recentOrders,
-      lowStockProducts,
+      totals,
+      ...(recentOrders !== undefined && { recentOrders }),
+      ...(lowStockProducts !== undefined && { lowStockProducts }),
     };
   }
 }
-

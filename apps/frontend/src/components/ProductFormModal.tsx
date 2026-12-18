@@ -5,8 +5,8 @@ import { z } from 'zod'
 import { X, Save } from 'lucide-react'
 import api from '../services/api'
 import { toast } from 'react-hot-toast'
-import { useAuthStore } from '../stores/authStore'
 import { useDefaultWarehouse } from '../hooks/useDefaultWarehouse'
+import { usePermissions } from '../hooks/usePermissions'
 
 const productSchema = z.object({
   sku: z.string().min(1, 'SKU é obrigatório'),
@@ -42,8 +42,8 @@ interface ProductFormModalProps {
 
 export function ProductFormModal({ isOpen, onClose, onSuccess, product }: ProductFormModalProps) {
   const [isLoading, setIsLoading] = useState(false)
-  const { user } = useAuthStore()
   const { data: defaultWarehouse } = useDefaultWarehouse()
+  const canMoveStock = usePermissions().can('estoque', 'edit')
 
   const {
     register,
@@ -141,7 +141,6 @@ export function ProductFormModal({ isOpen, onClose, onSuccess, product }: Produc
         dimensions: data.dimensions || undefined,
         isActive: data.isActive,
         isService: false, // Default to false for now
-        companyId: user?.companyId,
       }
 
       // Only include SKU for new products
@@ -167,7 +166,7 @@ export function ProductFormModal({ isOpen, onClose, onSuccess, product }: Produc
         const currentStock = (product.stocks && Array.isArray(product.stocks) ? product.stocks : []).reduce((sum: number, stock: any) => sum + stock.quantity, 0)
         const stockDifference = data.initialQuantity - currentStock
         
-        if (stockDifference !== 0 && defaultWarehouse) {
+        if (canMoveStock && stockDifference !== 0 && defaultWarehouse) {
           await api.post('/inventory/stock-moves', {
             productId: product.id,
             warehouseId: defaultWarehouse.id,
@@ -192,7 +191,7 @@ export function ProductFormModal({ isOpen, onClose, onSuccess, product }: Produc
         }
         
         // Create initial stock if quantity > 0
-        if (data.initialQuantity > 0 && defaultWarehouse) {
+        if (canMoveStock && data.initialQuantity > 0 && defaultWarehouse) {
           console.log('Creating initial stock for product:', response.data.id, 'quantity:', data.initialQuantity)
           const stockMoveResponse = await api.post('/inventory/stock-moves', {
             productId: response.data.id,
@@ -484,20 +483,22 @@ export function ProductFormModal({ isOpen, onClose, onSuccess, product }: Produc
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Quantidade Inicial
-                  </label>
-                  <input
-                    {...register('initialQuantity', { valueAsNumber: true })}
-                    type="number"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="0"
-                  />
-                  {errors.initialQuantity && (
-                    <p className="mt-1 text-sm text-red-600">{errors.initialQuantity.message}</p>
-                  )}
-                </div>
+                {canMoveStock && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Quantidade Inicial
+                    </label>
+                    <input
+                      {...register('initialQuantity', { valueAsNumber: true })}
+                      type="number"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
+                      placeholder="0"
+                    />
+                    {errors.initialQuantity && (
+                      <p className="mt-1 text-sm text-red-600">{errors.initialQuantity.message}</p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
