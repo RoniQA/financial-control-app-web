@@ -1,4 +1,5 @@
 import api from './api'
+import { useAuthStore, type User } from '../stores/authStore'
 
 export interface LoginRequest {
   email: string
@@ -8,13 +9,7 @@ export interface LoginRequest {
 export interface LoginResponse {
   accessToken: string
   refreshToken: string
-  user: {
-    id: string
-    email: string
-    firstName: string
-    lastName: string
-    companyId: string
-  }
+  user: User
 }
 
 export interface RegisterRequest {
@@ -45,6 +40,16 @@ export const authService = {
   getProfile: async () => {
     const response = await api.get('/auth/profile')
     return response.data
+  },
+
+  /** Reloads the user (and role) from the server. Failures are swallowed: a 401 is handled by the api interceptor. */
+  refreshProfile: async (): Promise<void> => {
+    try {
+      const { data } = await api.get<User>('/auth/profile')
+      useAuthStore.getState().setUser(data)
+    } catch {
+      // ignore
+    }
   },
 }
 

@@ -1,6 +1,7 @@
-import { ReactNode } from 'react'
+import { ReactNode, useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from './stores/authStore'
+import { authService } from './services/authService'
 
 import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
@@ -38,6 +39,13 @@ const protectedRoutes = [
 ]
 
 function App() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+
+  // Role may be missing (old session) or stale (changed by an admin): reload it once per login.
+  useEffect(() => {
+    if (isAuthenticated) void authService.refreshProfile()
+  }, [isAuthenticated])
+
   return (
     <Routes>
       <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />

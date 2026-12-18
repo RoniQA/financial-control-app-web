@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { RoleInfo } from '../lib/permissions'
 
 export interface User {
   id: string
@@ -7,6 +8,8 @@ export interface User {
   firstName: string
   lastName: string
   companyId: string
+  /** Missing in sessions persisted before roles existed; refreshProfile fills it. */
+  role: RoleInfo
 }
 
 interface AuthState {
@@ -15,6 +18,7 @@ interface AuthState {
   refreshToken: string | null
   isAuthenticated: boolean
   login: (user: User, accessToken: string, refreshToken: string) => void
+  setUser: (user: User) => void
   logout: () => void
   updateTokens: (accessToken: string, refreshToken: string) => void
 }
@@ -32,6 +36,7 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       ...signedOut,
       login: (user, accessToken, refreshToken) => set({ user, accessToken, refreshToken, isAuthenticated: true }),
+      setUser: (user) => set({ user }),
       logout: () => set(signedOut),
       updateTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
     }),
