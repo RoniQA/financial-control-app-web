@@ -21,6 +21,13 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+const CREDENTIAL_URLS = ['/auth/login', '/auth/register', '/auth/refresh']
+
+/** Credential endpoints never trigger a token refresh; other /auth/ calls (profile, password) are authenticated. */
+export function isCredentialCall(url?: string): boolean {
+  return !!url && CREDENTIAL_URLS.some((u) => url === u || url.startsWith(`${u}?`))
+}
+
 type RetriableRequest = InternalAxiosRequestConfig & { _retry?: boolean }
 
 // Concurrent 401s share one refresh call instead of each sending their own.
@@ -50,7 +57,7 @@ async function refreshProfileAfterForbidden(): Promise<void> {
     const { data } = await api.get('/auth/profile')
     useAuthStore.getState().setUser(data)
   } catch {
-    // swallowed: a 401 is handled by the 401 flow
+    // swallowed: an expired token is refreshed and retried by the 401 interceptor
   }
 }
 
@@ -59,8 +66,9 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const original = error.config as RetriableRequest | undefined
     const isAuthCall = original?.url?.startsWith('/auth/')
+    const isCredential = isCredentialCall(original?.url)
 
-    if (error.response?.status === 401 && original && !original._retry && !isAuthCall) {
+    if (error.response?.status === 401 && original && !original._retry && !isCredential) {
       original._retry = true
       refreshing ??= refreshAccessToken().finally(() => {
         refreshing = null

@@ -42,7 +42,7 @@ export const authService = {
     return response.data
   },
 
-  /** Reloads the user (and role) from the server. Failures are swallowed: a 401 is handled by the api interceptor. */
+  /** Reloads the user (and role) from the server. Failures are swallowed: an expired token is refreshed and retried by the 401 interceptor. */
   refreshProfile: async (): Promise<void> => {
     try {
       const { data } = await api.get<User>('/auth/profile')

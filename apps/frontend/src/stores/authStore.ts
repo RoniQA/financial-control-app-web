@@ -9,7 +9,7 @@ export interface User {
   lastName: string
   companyId: string
   /** Missing in sessions persisted before roles existed; refreshProfile fills it. */
-  role: RoleInfo
+  role?: RoleInfo | null
 }
 
 interface AuthState {
