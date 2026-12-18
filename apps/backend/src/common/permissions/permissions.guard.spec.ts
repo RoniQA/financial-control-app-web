@@ -33,6 +33,18 @@ class AdminCtrl {
   closed() {}
 }
 
+@RequireAdmin()
+class AdminWithPermCtrl {
+  @RequirePermission('produtos', 'edit')
+  edit() {}
+}
+
+@RequirePermission('produtos', 'edit')
+class PermWithAdminCtrl {
+  @RequireAdmin()
+  admin() {}
+}
+
 const ctx = (cls: any, handler: string, role?: any): ExecutionContext =>
   ({
     getHandler: () => cls.prototype[handler],
@@ -93,6 +105,22 @@ describe('PermissionsGuard', () => {
     expect(() => guard.canActivate(ctx(AdminCtrl, 'closed', role(perms())))).toThrow(
       ForbiddenException
     );
+  });
+
+  it('handler permission overrides class admin requirement', () => {
+    expect(
+      guard.canActivate(
+        ctx(AdminWithPermCtrl, 'edit', role(perms({ produtos: 'edit' })))
+      )
+    ).toBe(true);
+  });
+
+  it('handler admin requirement overrides class permission', () => {
+    expect(() =>
+      guard.canActivate(
+        ctx(PermWithAdminCtrl, 'admin', role(perms({ produtos: 'edit' })))
+      )
+    ).toThrow(new ForbiddenException(MSG));
   });
 
   it('rejects when there is no user on a protected route', () => {

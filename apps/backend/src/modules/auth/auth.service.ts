@@ -54,7 +54,7 @@ export class AuthService {
   async login(loginDto: LoginDto) {
     const validated = await this.validateUser(loginDto.email, loginDto.password);
     const user = await this.usersService.findActiveForAuth(validated.id);
-    if (!user) throw new UnauthorizedException('Credenciais inv·lidas');
+    if (!user) throw new UnauthorizedException('Credenciais inv√°lidas');
     const tokens = this.issueTokens({
       sub: user.id,
       email: user.email,
