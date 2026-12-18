@@ -89,9 +89,11 @@ export function UsersTab() {
                       </td>
                       <td className="py-2">
                         <div className="flex gap-2">
-                          <Button size="sm" variant="ghost" onClick={() => setResetTarget(u)}>
-                            Redefinir senha
-                          </Button>
+                          {!isMe && (
+                            <Button size="sm" variant="ghost" onClick={() => setResetTarget(u)}>
+                              Redefinir senha
+                            </Button>
+                          )}
                           {!isMe && (
                             <Button
                               size="sm"
@@ -120,7 +122,7 @@ export function UsersTab() {
 
 function AddUserModal({ roles, onClose }: { roles: { id: string; name: string }[]; onClose: () => void }) {
   const qc = useQueryClient()
-  const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '', roleId: roles[0]?.id ?? '' })
+  const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '', roleId: '' })
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
@@ -165,6 +167,7 @@ function AddUserModal({ roles, onClose }: { roles: { id: string; name: string }[
         </Field>
         <Field label="Perfil">
           <select required className={inputClass} value={form.roleId} onChange={set('roleId')}>
+            <option value="" disabled>Selecione um perfil…</option>
             {roles.map((r) => (
               <option key={r.id} value={r.id}>{r.name}</option>
             ))}

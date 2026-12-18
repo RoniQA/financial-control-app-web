@@ -6,7 +6,7 @@ import { Card, CardContent } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
 import { Modal, Field, inputClass } from './Modal'
-import { rolesService, type CompanyRole } from '../../services/rolesService'
+import { rolesService, type CompanyRole, type UpdateRoleInput } from '../../services/rolesService'
 import { apiErrorMessage } from '../../services/api'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useAuthStore } from '../../stores/authStore'
@@ -116,9 +116,16 @@ function RoleGrid({ role, isMyRole, onClose }: { role: CompanyRole; isMyRole: bo
   const qc = useQueryClient()
   const readOnly = role.isSystem
   const [draft, setDraft] = useState<Permissions>(() => buildPermissions(role.permissions))
+  const [name, setName] = useState(role.name)
+  const [description, setDescription] = useState(role.description ?? '')
 
   const save = useMutation({
-    mutationFn: () => rolesService.update(role.id, { permissions: buildPermissions(draft) }),
+    mutationFn: () => {
+      const input: UpdateRoleInput = { permissions: buildPermissions(draft) }
+      if (name.trim() !== role.name) input.name = name.trim()
+      if (description.trim() !== (role.description ?? '')) input.description = description.trim()
+      return rolesService.update(role.id, input)
+    },
     onSuccess: async () => {
       qc.invalidateQueries({ queryKey: ['roles'] })
       toast.success('Perfil salvo')
@@ -136,6 +143,16 @@ function RoleGrid({ role, isMyRole, onClose }: { role: CompanyRole; isMyRole: bo
         </div>
         {readOnly && (
           <p className="text-sm text-secondary-600">O perfil do sistema não pode ser alterado.</p>
+        )}
+        {!readOnly && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Nome do perfil">
+              <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+            <Field label="Descrição">
+              <input className={inputClass} value={description} onChange={(e) => setDescription(e.target.value)} />
+            </Field>
+          </div>
         )}
         <table className="text-sm">
           <thead>
@@ -168,7 +185,7 @@ function RoleGrid({ role, isMyRole, onClose }: { role: CompanyRole; isMyRole: bo
         </table>
         {!readOnly && (
           <div className="flex justify-end">
-            <Button onClick={() => save.mutate()} loading={save.isPending}>Salvar</Button>
+            <Button onClick={() => (name.trim() ? save.mutate() : toast.error('Informe o nome do perfil'))} loading={save.isPending}>Salvar</Button>
           </div>
         )}
       </CardContent>
