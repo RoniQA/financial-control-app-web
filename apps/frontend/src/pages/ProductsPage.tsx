@@ -5,6 +5,7 @@ import api from '../services/api'
 import { ProductFormModal } from '../components/ProductFormModal'
 import { toast } from 'react-hot-toast'
 import { useDefaultWarehouse } from '../hooks/useDefaultWarehouse'
+import { usePermissions } from '../hooks/usePermissions'
 
 export function ProductsPage() {
   const [search, setSearch] = useState('')
@@ -18,6 +19,9 @@ export function ProductsPage() {
   const [movementQuantity, setMovementQuantity] = useState<number>(0)
   const [movementReason, setMovementReason] = useState<string>('')
   const queryClient = useQueryClient()
+  const { can } = usePermissions()
+  const canEdit = can('produtos', 'edit')
+  const canMoveStock = can('estoque', 'edit')
   const { data: defaultWarehouse } = useDefaultWarehouse()
 
   const { data: products, isLoading, error, refetch } = useQuery({
@@ -149,13 +153,15 @@ export function ProductsPage() {
             <RefreshCw className="h-4 w-4 mr-2" />
             Atualizar
           </button>
-          <button
-            onClick={handleCreateProduct}
-            className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Novo Produto
-          </button>
+          {canEdit && (
+            <button
+              onClick={handleCreateProduct}
+              className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Novo Produto
+            </button>
+          )}
         </div>
       </div>
 
@@ -247,34 +253,42 @@ export function ProductsPage() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                     <div className="flex space-x-2">
-                      <button 
-                        onClick={() => handleEditProduct(product)}
-                        className="text-blue-600 hover:text-blue-900"
-                        title="Editar produto"
-                      >
-                        <Edit className="h-4 w-4" />
-                      </button>
-                      <button 
-                        onClick={() => handleStockMovement(product, 'IN')}
-                        className="text-green-600 hover:text-green-900"
-                        title="Adicionar estoque"
-                      >
-                        <TrendingUp className="h-4 w-4" />
-                      </button>
-                      <button 
-                        onClick={() => handleStockMovement(product, 'OUT')}
-                        className="text-orange-600 hover:text-orange-900"
-                        title="Remover estoque"
-                      >
-                        <TrendingDown className="h-4 w-4" />
-                      </button>
-                      <button 
-                        onClick={() => handleDeleteProduct(product)}
-                        className="text-red-600 hover:text-red-900"
-                        title="Deletar produto"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {canEdit && (
+                        <button
+                          onClick={() => handleEditProduct(product)}
+                          className="text-blue-600 hover:text-blue-900"
+                          title="Editar produto"
+                        >
+                          <Edit className="h-4 w-4" />
+                        </button>
+                      )}
+                      {canMoveStock && (
+                        <button
+                          onClick={() => handleStockMovement(product, 'IN')}
+                          className="text-green-600 hover:text-green-900"
+                          title="Adicionar estoque"
+                        >
+                          <TrendingUp className="h-4 w-4" />
+                        </button>
+                      )}
+                      {canMoveStock && (
+                        <button
+                          onClick={() => handleStockMovement(product, 'OUT')}
+                          className="text-orange-600 hover:text-orange-900"
+                          title="Remover estoque"
+                        >
+                          <TrendingDown className="h-4 w-4" />
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button
+                          onClick={() => handleDeleteProduct(product)}
+                          className="text-red-600 hover:text-red-900"
+                          title="Deletar produto"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

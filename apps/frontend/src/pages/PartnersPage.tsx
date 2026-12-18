@@ -4,6 +4,7 @@ import { Plus, Search, Edit, Trash2, RefreshCw } from 'lucide-react'
 import api from '../services/api'
 import { PartnerFormModal } from '../components/PartnerFormModal'
 import { toast } from 'react-hot-toast'
+import { usePermissions } from '../hooks/usePermissions'
 
 export function PartnersPage() {
   const [search, setSearch] = useState('')
@@ -12,6 +13,8 @@ export function PartnersPage() {
   const [editingPartner, setEditingPartner] = useState(null)
   const queryClient = useQueryClient()
 
+  const { can } = usePermissions()
+  const canEdit = can('parceiros', 'edit')
   const { data: partners, isLoading, refetch } = useQuery({
     queryKey: ['partners', search, typeFilter],
     queryFn: async () => {
@@ -116,13 +119,15 @@ export function PartnersPage() {
             <RefreshCw className="h-4 w-4 mr-2" />
             Atualizar
           </button>
-          <button 
-            onClick={handleCreatePartner}
-            className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Novo Parceiro
-          </button>
+          {canEdit && (
+            <button 
+              onClick={handleCreatePartner}
+              className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Novo Parceiro
+            </button>
+          )}
         </div>
       </div>
 
@@ -219,18 +224,22 @@ export function PartnersPage() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                     <div className="flex space-x-2">
-                      <button 
-                        onClick={() => handleEditPartner(partner)}
-                        className="text-blue-600 hover:text-blue-900"
-                      >
-                        <Edit className="h-4 w-4" />
-                      </button>
-                      <button 
-                        onClick={() => handleDeletePartner(partner)}
-                        className="text-red-600 hover:text-red-900"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {canEdit && (
+                        <button 
+                          onClick={() => handleEditPartner(partner)}
+                          className="text-blue-600 hover:text-blue-900"
+                        >
+                          <Edit className="h-4 w-4" />
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button 
+                          onClick={() => handleDeletePartner(partner)}
+                          className="text-red-600 hover:text-red-900"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

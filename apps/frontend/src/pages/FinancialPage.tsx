@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Search, TrendingUp, TrendingDown, DollarSign, AlertCircle, Check, X, Trash2, Edit } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import api from '../services/api'
+import { usePermissions } from '../hooks/usePermissions'
 
 export function FinancialPage() {
   const [activeTab, setActiveTab] = useState('balance')
@@ -11,6 +12,8 @@ export function FinancialPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingPayment, setEditingPayment] = useState<any>(null)
   const queryClient = useQueryClient()
+  const { can } = usePermissions()
+  const canEdit = can('financeiro', 'edit')
 
   const { data: payments, isLoading } = useQuery({
     queryKey: ['payments', search, typeFilter],
@@ -26,7 +29,7 @@ export function FinancialPage() {
   const { data: balance } = useQuery({
     queryKey: ['company-balance'],
     queryFn: () => api.get('/financial/balance').then(res => res.data),
-    enabled: activeTab === 'balance',
+    enabled: activeTab === 'balance' && can('financeiro', 'view'),
   })
 
   const { data: notifications, isLoading: notificationsLoading } = useQuery({
@@ -118,12 +121,14 @@ export function FinancialPage() {
           <h1 className="text-2xl font-bold text-gray-900">Financeiro</h1>
           <p className="text-gray-600">Controle financeiro e fluxo de caixa</p>
         </div>
-        <button 
-          onClick={() => setIsModalOpen(true)}
-          className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center">
-          <Plus className="h-4 w-4 mr-2" />
-          Novo Pagamento
-        </button>
+        {canEdit && (
+          <button 
+            onClick={() => setIsModalOpen(true)}
+            className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center">
+            <Plus className="h-4 w-4 mr-2" />
+            Novo Pagamento
+          </button>
+        )}
       </div>
 
       {/* Tabs */}
@@ -284,45 +289,47 @@ export function FinancialPage() {
                           </p>
                         </div>
 
-                        <div className="flex space-x-2 ml-4">
-                          <button
-                            onClick={() => {
-                              if (window.confirm('Deseja aprovar esta transação financeira?')) {
-                                api.post(`/financial/notifications/${notification.id}/approve`)
-                                  .then(() => {
-                                    toast.success('Notificação aprovada e pagamento registrado!')
-                                    window.location.reload()
-                                  })
-                                  .catch((error: any) => {
-                                    toast.error(error.response?.data?.message || 'Erro ao aprovar notificação')
-                                  })
-                              }
-                            }}
-                            className="flex items-center px-3 py-1 text-sm bg-green-100 text-green-700 rounded-md hover:bg-green-200"
-                          >
-                            <Check className="h-4 w-4 mr-1" />
-                            Aprovar
-                          </button>
-                          
-                          <button
-                            onClick={() => {
-                              if (window.confirm('Deseja rejeitar esta transação financeira?')) {
-                                api.post(`/financial/notifications/${notification.id}/reject`)
-                                  .then(() => {
-                                    toast.success('Notificação rejeitada!')
-                                    window.location.reload()
-                                  })
-                                  .catch((error: any) => {
-                                    toast.error(error.response?.data?.message || 'Erro ao rejeitar notificação')
-                                  })
-                              }
-                            }}
-                            className="flex items-center px-3 py-1 text-sm bg-red-100 text-red-700 rounded-md hover:bg-red-200"
-                          >
-                            <X className="h-4 w-4 mr-1" />
-                            Rejeitar
-                          </button>
-                        </div>
+                        {canEdit && (
+                          <div className="flex space-x-2 ml-4">
+                            <button
+                              onClick={() => {
+                                if (window.confirm('Deseja aprovar esta transação financeira?')) {
+                                  api.post(`/financial/notifications/${notification.id}/approve`)
+                                    .then(() => {
+                                      toast.success('Notificação aprovada e pagamento registrado!')
+                                      window.location.reload()
+                                    })
+                                    .catch((error: any) => {
+                                      toast.error(error.response?.data?.message || 'Erro ao aprovar notificação')
+                                    })
+                                }
+                              }}
+                              className="flex items-center px-3 py-1 text-sm bg-green-100 text-green-700 rounded-md hover:bg-green-200"
+                            >
+                              <Check className="h-4 w-4 mr-1" />
+                              Aprovar
+                            </button>
+                            
+                            <button
+                              onClick={() => {
+                                if (window.confirm('Deseja rejeitar esta transação financeira?')) {
+                                  api.post(`/financial/notifications/${notification.id}/reject`)
+                                    .then(() => {
+                                      toast.success('Notificação rejeitada!')
+                                      window.location.reload()
+                                    })
+                                    .catch((error: any) => {
+                                      toast.error(error.response?.data?.message || 'Erro ao rejeitar notificação')
+                                    })
+                                }
+                              }}
+                              className="flex items-center px-3 py-1 text-sm bg-red-100 text-red-700 rounded-md hover:bg-red-200"
+                            >
+                              <X className="h-4 w-4 mr-1" />
+                              Rejeitar
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -384,9 +391,11 @@ export function FinancialPage() {
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Status
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Ações
-                    </th>
+                    {canEdit && (
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Ações
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
@@ -422,27 +431,29 @@ export function FinancialPage() {
                           {payment.paidAt ? 'Pago' : 'Pendente'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                      <div className="flex space-x-2">
-                        <button
-                          onClick={() => {
-                            setEditingPayment(payment)
-                            setIsModalOpen(true)
-                          }}
-                          className="text-blue-600 hover:text-blue-900"
-                          title="Editar pagamento"
-                        >
-                          <Edit className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDeletePayment(payment)}
-                          className="text-red-600 hover:text-red-900"
-                          title="Remover pagamento"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                      </td>
+                      {canEdit && (
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <div className="flex space-x-2">
+                          <button
+                            onClick={() => {
+                              setEditingPayment(payment)
+                              setIsModalOpen(true)
+                            }}
+                            className="text-blue-600 hover:text-blue-900"
+                            title="Editar pagamento"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeletePayment(payment)}
+                            className="text-red-600 hover:text-red-900"
+                            title="Remover pagamento"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
