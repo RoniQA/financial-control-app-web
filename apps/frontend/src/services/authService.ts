@@ -42,6 +42,10 @@ export const authService = {
     return response.data
   },
 
+  changePassword: async (currentPassword: string, newPassword: string): Promise<void> => {
+    await api.patch('/auth/me/password', { currentPassword, newPassword })
+  },
+
   /** Reloads the user (and role) from the server. Failures are swallowed: an expired token is refreshed and retried by the 401 interceptor. */
   refreshProfile: async (): Promise<void> => {
     try {
