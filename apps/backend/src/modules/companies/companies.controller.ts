@@ -4,7 +4,8 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CompaniesService } from './companies.service';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard, Roles } from '../../common/guards/roles.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import { RequireAdmin } from '../../common/permissions/permissions.decorators';
 import {
   AuthUser,
   CurrentUser,
@@ -16,7 +17,7 @@ import {
  */
 @ApiTags('Companies')
 @Controller('companies')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @ApiBearerAuth()
 export class CompaniesController {
   constructor(private readonly companiesService: CompaniesService) {}
@@ -28,7 +29,7 @@ export class CompaniesController {
   }
 
   @Patch('me')
-  @Roles('admin')
+  @RequireAdmin()
   @ApiOperation({ summary: 'Atualizar a empresa do usuário logado' })
   async updateMine(
     @Body() dto: UpdateCompanyDto,

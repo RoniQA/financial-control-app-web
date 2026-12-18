@@ -11,7 +11,8 @@ import { Throttle } from '@nestjs/throttler';
 
 import { BackupService } from './backup.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { Roles, RolesGuard } from '../../common/guards/roles.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import { RequireAdmin } from '../../common/permissions/permissions.decorators';
 import {
   AuthUser,
   CurrentUser,
@@ -20,8 +21,8 @@ import { RawBody } from '../../common/decorators/raw-body.decorator';
 
 @ApiTags('Backup')
 @Controller('backup')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('admin')
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@RequireAdmin()
 @ApiBearerAuth()
 export class BackupController {
   constructor(private readonly backupService: BackupService) {}

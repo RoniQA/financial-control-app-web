@@ -1,3 +1,5 @@
+import { AuthRole } from '../../common/decorators/current-user.decorator';
+import { parsePermissions } from '../../common/permissions/permissions';
 import {
   BadRequestException,
   Injectable,
@@ -59,7 +61,7 @@ export class UsersService {
     });
   }
 
-  /** For JWT validation: active, not deleted, with role names. */
+  /** For JWT validation: active, not deleted, with the company role and its permissions. */
   async findActiveForAuth(id: string) {
     const user = await this.prisma.user.findFirst({
       where: { id, isActive: true, deletedAt: null },
@@ -69,12 +71,28 @@ export class UsersService {
         firstName: true,
         lastName: true,
         companyId: true,
-        roles: { select: { role: { select: { name: true } } } },
+        roles: {
+          take: 1,
+          select: {
+            role: {
+              select: { id: true, name: true, isAdmin: true, permissions: true },
+            },
+          },
+        },
       },
     });
     if (!user) return null;
     const { roles, ...rest } = user;
-    return { ...rest, roles: roles.map((r) => r.role.name) };
+    const linked = roles[0]?.role;
+    const role: AuthRole = linked
+      ? {
+          id: linked.id,
+          name: linked.name,
+          isAdmin: linked.isAdmin,
+          permissions: parsePermissions(linked.permissions),
+        }
+      : { id: '', name: '', isAdmin: false, permissions: parsePermissions({}) };
+    return { ...rest, role };
   }
 
   async update(id: string, dto: UpdateUserDto, companyId: string) {

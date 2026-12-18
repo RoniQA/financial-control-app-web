@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import * as bcrypt from 'bcryptjs';
 import * as request from 'supertest';
+import { DEFAULT_ROLES } from './common/permissions/permissions';
 
 process.env.JWT_SECRET = 'a'.repeat(40);
 process.env.JWT_REFRESH_SECRET = 'b'.repeat(40);
@@ -22,6 +23,16 @@ const { PrismaService } = require('./database/prisma.service');
 
 const PASSWORD = 'senha-forte-123';
 
+const roleOf = (name: string) => {
+  const def = DEFAULT_ROLES.find((r) => r.name === name)!;
+  return {
+    id: `role-${name}`,
+    name: def.name,
+    isAdmin: def.isAdmin,
+    permissions: { ...def.permissions },
+  };
+};
+
 const users = {
   adminA: {
     id: 'admin-a',
@@ -33,7 +44,7 @@ const users = {
     deletedAt: null,
     failedLogins: 0,
     lockedUntil: null,
-    roles: ['admin'],
+    role: roleOf('Administrador'),
   },
   sellerA: {
     id: 'seller-a',
@@ -45,7 +56,7 @@ const users = {
     deletedAt: null,
     failedLogins: 0,
     lockedUntil: null,
-    roles: ['VENDAS'],
+    role: roleOf('Vendas'),
   },
 };
 const productOfB = {
@@ -69,7 +80,7 @@ function makePrisma(passwordHash: string) {
           ...user,
           password: passwordHash,
           mfaSecret: 'should-never-leak',
-          roles: user.roles.map((name) => ({ role: { name } })),
+          roles: [{ role: user.role }],
         });
       }),
       findMany: jest.fn().mockResolvedValue([]),
@@ -146,6 +157,15 @@ describe('API (e2e, Prisma mocked)', () => {
     expect(JSON.stringify(res.body)).not.toMatch(
       /password|mfaSecret|should-never-leak/
     );
+  });
+
+  it('returns the role permissions on login', async () => {
+    const res = await http
+      .post('/api/auth/login')
+      .send({ email: users.sellerA.email, password: PASSWORD })
+      .expect(200);
+    expect(res.body.user.role.permissions.financeiro).toBe('none');
+    expect(res.body.user.role.isAdmin).toBe(false);
   });
 
   it('rejects a wrong password with 401', async () => {

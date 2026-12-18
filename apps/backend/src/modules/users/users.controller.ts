@@ -19,7 +19,8 @@ import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard, Roles } from '../../common/guards/roles.guard';
+import { PermissionsGuard } from '../../common/permissions/permissions.guard';
+import { RequireAdmin } from '../../common/permissions/permissions.decorators';
 import {
   AuthUser,
   CurrentUser,
@@ -27,8 +28,8 @@ import {
 
 @ApiTags('Users')
 @Controller('users')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('admin')
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@RequireAdmin()
 @ApiBearerAuth()
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}

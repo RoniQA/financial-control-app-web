@@ -1,4 +1,12 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+import { Permissions } from '../permissions/permissions';
+
+export interface AuthRole {
+  id: string;
+  name: string;
+  isAdmin: boolean;
+  permissions: Permissions;
+}
 
 /**
  * Authenticated user as built by JwtStrategy.validate.
@@ -10,7 +18,7 @@ export interface AuthUser {
   firstName: string;
   lastName: string;
   companyId: string;
-  roles: string[];
+  role: AuthRole;
 }
 
 export const CurrentUser = createParamDecorator(
