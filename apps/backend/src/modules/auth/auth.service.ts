@@ -7,6 +7,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 
+import { ADMIN_ROLE_NAME, defaultRolesData } from '../../common/permissions/permissions';
 import { BCRYPT_ROUNDS, UsersService } from '../users/users.service';
 import { PrismaService } from '../../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
@@ -86,7 +87,7 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     const { companyName, cnpj, ...userData } = dto;
 
-    // Company, default warehouse, user and admin role are created atomically:
+    // Company, default warehouse, default roles and the admin user are created atomically:
     // a failure in any step leaves nothing behind.
     const user = await this.prisma.$transaction(async (tx) => {
       const company = await tx.company.create({
@@ -106,14 +107,9 @@ export class AuthService {
         },
       });
 
-      const adminRole = await tx.role.upsert({
-        where: { name: 'admin' },
-        create: {
-          name: 'admin',
-          description: 'Administrador do sistema',
-          permissions: ['*'],
-        },
-        update: {},
+      await tx.role.createMany({ data: defaultRolesData(company.id) });
+      const adminRole = await tx.role.findUniqueOrThrow({
+        where: { companyId_name: { companyId: company.id, name: ADMIN_ROLE_NAME } },
       });
 
       return tx.user.create({

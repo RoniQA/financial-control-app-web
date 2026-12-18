@@ -1,6 +1,8 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 
+import { ADMIN_ROLE_NAME, defaultRolesData } from '../src/common/permissions/permissions';
+
 const prisma = new PrismaClient();
 
 async function main() {
@@ -32,40 +34,14 @@ async function main() {
 
   console.log('✅ Empresa criada:', company.name);
 
-  // Create roles
-  const adminRole = await prisma.role.create({
-    data: {
-      name: 'ADMIN',
-      description: 'Administrador do sistema',
-      permissions: ['*'],
-    },
+  // Create the company's default roles
+  await prisma.role.createMany({ data: defaultRolesData(company.id) });
+  const adminRole = await prisma.role.findFirst({
+    where: { companyId: company.id, name: ADMIN_ROLE_NAME },
   });
+  if (!adminRole) throw new Error(`Perfil ${ADMIN_ROLE_NAME} não encontrado`);
 
-  const financeRole = await prisma.role.create({
-    data: {
-      name: 'FINANCEIRO',
-      description: 'Usuário financeiro',
-      permissions: ['financial:read', 'financial:write', 'reports:read'],
-    },
-  });
-
-  const salesRole = await prisma.role.create({
-    data: {
-      name: 'VENDAS',
-      description: 'Usuário de vendas',
-      permissions: ['sales:read', 'sales:write', 'products:read', 'partners:read'],
-    },
-  });
-
-  const stockRole = await prisma.role.create({
-    data: {
-      name: 'ESTOQUISTA',
-      description: 'Usuário de estoque',
-      permissions: ['inventory:read', 'inventory:write', 'products:read'],
-    },
-  });
-
-  console.log('✅ Roles criadas');
+  console.log('✅ Perfis criados');
 
   // Create admin user. The demo password is only allowed outside production.
   const adminPassword = process.env.SEED_ADMIN_PASSWORD;
