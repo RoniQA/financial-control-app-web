@@ -29,7 +29,11 @@ export class CompaniesController {
   @ApiOperation({ summary: 'Obter a empresa do usuário logado' })
   @AnyAuthenticated()
   async findMine(@CurrentUser() user: AuthUser) {
-    return this.companiesService.findById(user.companyId);
+    const company = await this.companiesService.findById(user.companyId);
+    if (user.role.isAdmin) return company;
+    // fiscalConfig holds the CSC and certificate data: admins only.
+    const { fiscalConfig: _fiscalConfig, ...publicCompany } = company;
+    return publicCompany;
   }
 
   @Patch('me')

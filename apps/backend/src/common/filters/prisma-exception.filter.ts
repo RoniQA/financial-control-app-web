@@ -50,6 +50,11 @@ export class PrismaExceptionFilter implements ExceptionFilter {
         return res
           .status(HttpStatus.NOT_FOUND)
           .json({ statusCode: 404, message: 'Registro não encontrado' });
+      case 'P2034':
+        return res.status(HttpStatus.CONFLICT).json({
+          statusCode: 409,
+          message: 'Conflito com outra alteração simultânea. Tente novamente.',
+        });
       default:
         this.logger.error(`${exception.code}: ${exception.message}`);
         return res
