@@ -16,6 +16,7 @@ export interface CreateRoleInput {
   description?: string
   basedOn?: string
   permissions?: Permissions
+  isAdmin?: boolean
 }
 
 export interface UpdateRoleInput {

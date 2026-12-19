@@ -232,6 +232,17 @@ describe('API (e2e, Prisma mocked)', () => {
     expect(res.body.user.role.isAdmin).toBe(false);
   });
 
+  it('has no public sign-up route', async () => {
+    const res = await http.post('/api/auth/register').send({
+      email: 'novo@x.com',
+      password: 'Senha1234',
+      firstName: 'N',
+      lastName: 'X',
+      companyName: 'Nova',
+    });
+    expect(res.status).toBe(404);
+  });
+
   it('rejects a wrong password with 401', async () => {
     await http
       .post('/api/auth/login')
@@ -308,6 +319,15 @@ describe('API (e2e, Prisma mocked)', () => {
       .post('/api/roles')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ name: 'Novo', permissions: { inexistente: 'view' } })
+      .expect(400);
+  });
+
+  it('does not accept isAdmin when updating a role', async () => {
+    const adminToken = await login(users.adminA.email);
+    await http
+      .patch('/api/roles/qualquer')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isAdmin: false })
       .expect(400);
   });
 

@@ -187,6 +187,17 @@ describe('UsersService', () => {
       expect(prisma.userRole.create).not.toHaveBeenCalled();
     });
 
+    it('treats a custom admin role as admin for the last-admin rule', async () => {
+      const customAdmin = { id: 'r-gerente', name: 'Gerente', isAdmin: true };
+      prisma.user.findFirst.mockResolvedValue(userRow('a1', customAdmin));
+      prisma.role.findFirst.mockResolvedValue(salesRole);
+      prisma.user.count.mockResolvedValue(0);
+      await expect(
+        service.update('a1', { roleId: salesRole.id }, 'company-a', 'a2')
+      ).rejects.toThrow(new BadRequestException(RULE_ADMIN));
+      expect(prisma.userRole.create).not.toHaveBeenCalled();
+    });
+
     it('swaps the role with deleteMany + create', async () => {
       prisma.user.findFirst.mockResolvedValue(userRow('u2', salesRole));
       prisma.role.findFirst.mockResolvedValue(otherAdminRole);

@@ -1,4 +1,5 @@
 import type { Area, Level, Permissions } from './permissions'
+import type { CompanyRole, CreateRoleInput } from '../services/rolesService'
 
 export const AREAS: Area[] = ['produtos', 'estoque', 'parceiros', 'pedidos', 'financeiro', 'relatorios']
 export const LEVELS: Level[] = ['none', 'view', 'edit']
@@ -17,4 +18,15 @@ export function buildPermissions(draft: Partial<Permissions>): Permissions {
   const result = {} as Permissions
   for (const area of AREAS) result[area] = draft[area] ?? 'none'
   return result
+}
+
+/** Body for POST /roles. An admin profile always has full access, so it is never based on another profile. */
+export function newRolePayload(name: string, basedOn: string, isAdmin: boolean): CreateRoleInput {
+  if (isAdmin) return { name: name.trim(), isAdmin: true }
+  return { name: name.trim(), basedOn: basedOn || undefined }
+}
+
+/** The system profile and admin profiles keep a fixed grid (admins always have full access). */
+export function isGridLocked(role: Pick<CompanyRole, 'isAdmin' | 'isSystem'>): boolean {
+  return role.isSystem || role.isAdmin
 }

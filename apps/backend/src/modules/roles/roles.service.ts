@@ -6,6 +6,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import {
+  allAreasAt,
   parsePermissions,
   Permissions,
 } from '../../common/permissions/permissions';
@@ -79,11 +80,12 @@ export class RolesService {
   }
 
   async create(dto: CreateRoleDto, companyId: string): Promise<RoleView> {
-    const base = dto.basedOn ? await this.load(dto.basedOn, companyId) : null;
-    const permissions = {
-      ...parsePermissions(base?.permissions),
-      ...(dto.permissions ?? {}),
-    };
+    // An admin role always has full access: basedOn and permissions do not apply to it.
+    const isAdmin = dto.isAdmin === true;
+    const base = !isAdmin && dto.basedOn ? await this.load(dto.basedOn, companyId) : null;
+    const permissions = isAdmin
+      ? allAreasAt('edit')
+      : { ...parsePermissions(base?.permissions), ...(dto.permissions ?? {}) };
     const role = await this.guarded(() =>
       this.prisma.role.create({
         data: {
@@ -91,7 +93,7 @@ export class RolesService {
           name: dto.name,
           description: dto.description,
           permissions,
-          isAdmin: false,
+          isAdmin,
           isSystem: false,
         },
         include: WITH_COUNT,
@@ -112,7 +114,8 @@ export class RolesService {
     const data: Prisma.RoleUpdateInput = {};
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.description !== undefined) data.description = dto.description;
-    if (dto.permissions !== undefined) {
+    // An admin role's grid stays at full access; only name and description change.
+    if (dto.permissions !== undefined && !current.isAdmin) {
       data.permissions = {
         ...parsePermissions(current.permissions),
         ...dto.permissions,

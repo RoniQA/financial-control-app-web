@@ -113,6 +113,44 @@ describe('RolesService', () => {
     expect(prisma.role.create).not.toHaveBeenCalled();
   });
 
+  it('creates an admin role with every area at edit, ignoring permissions and basedOn', async () => {
+    await service.create(
+      { name: 'Gerente', isAdmin: true, basedOn: 'r-Estoque', permissions: { financeiro: 'none' } } as any,
+      'company-a'
+    );
+    expect(prisma.role.findFirst).not.toHaveBeenCalled();
+    const { data } = prisma.role.create.mock.calls[0][0];
+    expect(data).toMatchObject({ name: 'Gerente', isAdmin: true, isSystem: false });
+    expect(data.permissions).toEqual({
+      produtos: 'edit',
+      estoque: 'edit',
+      parceiros: 'edit',
+      pedidos: 'edit',
+      financeiro: 'edit',
+      relatorios: 'edit',
+    });
+  });
+
+  it('keeps an admin role grid on update but saves name and description', async () => {
+    prisma.role.findFirst.mockResolvedValue(
+      row('Gerente', { isAdmin: true, isSystem: false, permissions: {
+      produtos: 'edit',
+      estoque: 'edit',
+      parceiros: 'edit',
+      pedidos: 'edit',
+      financeiro: 'edit',
+      relatorios: 'edit',
+    } })
+    );
+    await service.update(
+      'r-Gerente',
+      { name: 'Diretoria', description: 'd', permissions: { produtos: 'none' } } as any,
+      'company-a'
+    );
+    const { data } = prisma.role.update.mock.calls[0][0];
+    expect(data).toEqual({ name: 'Diretoria', description: 'd' });
+  });
+
   it('rejects update of the system role', async () => {
     prisma.role.findFirst.mockResolvedValue(row('Administrador'));
     await expect(

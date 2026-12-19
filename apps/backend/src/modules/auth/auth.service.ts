@@ -7,11 +7,9 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 
-import { ADMIN_ROLE_NAME, defaultRolesData } from '../../common/permissions/permissions';
 import { BCRYPT_ROUNDS, UsersService } from '../users/users.service';
 import { PrismaService } from '../../database/prisma.service';
 import { LoginDto } from './dto/login.dto';
-import { RegisterDto } from './dto/register.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtPayload } from './interfaces/jwt-payload.interface';
 
@@ -73,69 +71,6 @@ export class AuthService {
         role: user.role,
       },
     };
-  }
-
-  async register(dto: RegisterDto) {
-    const existingUser = await this.usersService.findByEmailForAuth(dto.email);
-    if (existingUser) {
-      throw new BadRequestException('Email já está em uso');
-    }
-
-    if (dto.cnpj) {
-      const existingCompany = await this.prisma.company.findUnique({
-        where: { cnpj: dto.cnpj },
-      });
-      if (existingCompany) throw new BadRequestException('CNPJ já cadastrado');
-    }
-
-    const hashedPassword = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
-    const { companyName, cnpj, ...userData } = dto;
-
-    // Company, default warehouse, default roles and the admin user are created atomically:
-    // a failure in any step leaves nothing behind.
-    const user = await this.prisma.$transaction(async (tx) => {
-      const company = await tx.company.create({
-        data: {
-          name: companyName || `${dto.firstName} ${dto.lastName} - Empresa`,
-          cnpj: cnpj ?? null,
-          email: dto.email,
-          phone: dto.phone,
-        },
-      });
-
-      await tx.warehouse.create({
-        data: {
-          name: 'Estoque Principal',
-          code: 'MAIN',
-          companyId: company.id,
-        },
-      });
-
-      await tx.role.createMany({ data: defaultRolesData(company.id) });
-      const adminRole = await tx.role.findUniqueOrThrow({
-        where: { companyId_name: { companyId: company.id, name: ADMIN_ROLE_NAME } },
-      });
-
-      return tx.user.create({
-        data: {
-          ...userData,
-          password: hashedPassword,
-          companyId: company.id,
-          roles: { create: { roleId: adminRole.id } },
-        },
-        select: {
-          id: true,
-          email: true,
-          firstName: true,
-          lastName: true,
-          phone: true,
-          companyId: true,
-          createdAt: true,
-        },
-      });
-    });
-
-    return user;
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto) {
