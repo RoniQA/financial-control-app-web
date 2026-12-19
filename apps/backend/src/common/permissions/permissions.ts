@@ -24,7 +24,7 @@ export function hasLevel(perms: Permissions, area: Area, level: Level): boolean 
   return LEVELS.indexOf(perms[area]) >= LEVELS.indexOf(level);
 }
 
-const all = (level: Level): Permissions => parsePermissions(Object.fromEntries(AREAS.map((a) => [a, level])));
+export const allAreasAt = (level: Level): Permissions => parsePermissions(Object.fromEntries(AREAS.map((a) => [a, level])));
 
 export interface DefaultRole {
   name: string;
@@ -38,35 +38,35 @@ export const DEFAULT_ROLES: ReadonlyArray<DefaultRole> = [
   {
     name: ADMIN_ROLE_NAME,
     description: 'Acesso total, incluindo usuários, perfis e backup.',
-    permissions: all('edit'),
+    permissions: allAreasAt('edit'),
     isAdmin: true,
     isSystem: true,
   },
   {
     name: 'Financeiro',
     description: 'Gerencia o financeiro e consulta as demais áreas.',
-    permissions: { ...all('view'), financeiro: 'edit' },
+    permissions: { ...allAreasAt('view'), financeiro: 'edit' },
     isAdmin: false,
     isSystem: false,
   },
   {
     name: 'Estoque',
     description: 'Gerencia produtos e estoque; consulta parceiros, pedidos e relatórios.',
-    permissions: { ...all('view'), produtos: 'edit', estoque: 'edit', financeiro: 'none' },
+    permissions: { ...allAreasAt('view'), produtos: 'edit', estoque: 'edit', financeiro: 'none' },
     isAdmin: false,
     isSystem: false,
   },
   {
     name: 'Vendas',
     description: 'Gerencia parceiros e pedidos; consulta produtos, estoque e relatórios.',
-    permissions: { ...all('view'), parceiros: 'edit', pedidos: 'edit', financeiro: 'none' },
+    permissions: { ...allAreasAt('view'), parceiros: 'edit', pedidos: 'edit', financeiro: 'none' },
     isAdmin: false,
     isSystem: false,
   },
   {
     name: 'Somente consulta',
     description: 'Apenas visualiza todas as áreas, sem alterar nada.',
-    permissions: all('view'),
+    permissions: allAreasAt('view'),
     isAdmin: false,
     isSystem: false,
   },

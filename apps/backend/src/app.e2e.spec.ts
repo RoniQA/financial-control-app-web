@@ -322,6 +322,15 @@ describe('API (e2e, Prisma mocked)', () => {
       .expect(400);
   });
 
+  it('does not accept isAdmin when updating a role', async () => {
+    const adminToken = await login(users.adminA.email);
+    await http
+      .patch('/api/roles/qualquer')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isAdmin: false })
+      .expect(400);
+  });
+
   it('returns 404 when creating a user with a role that does not exist', async () => {
     const token = await login(users.adminA.email);
     const res = await http
