@@ -232,6 +232,17 @@ describe('API (e2e, Prisma mocked)', () => {
     expect(res.body.user.role.isAdmin).toBe(false);
   });
 
+  it('has no public sign-up route', async () => {
+    const res = await http.post('/api/auth/register').send({
+      email: 'novo@x.com',
+      password: 'Senha1234',
+      firstName: 'N',
+      lastName: 'X',
+      companyName: 'Nova',
+    });
+    expect(res.status).toBe(404);
+  });
+
   it('rejects a wrong password with 401', async () => {
     await http
       .post('/api/auth/login')
