@@ -15,7 +15,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 
 /**
- * A user only ever sees their own company. Companies are created through /auth/register;
+ * A user only ever sees their own company. Companies are created by the seed (there is no public sign-up);
  * there is no cross-tenant listing, creation or deletion.
  */
 @ApiTags('Companies')

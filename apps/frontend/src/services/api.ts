@@ -21,7 +21,7 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-const CREDENTIAL_URLS = ['/auth/login', '/auth/register', '/auth/refresh']
+const CREDENTIAL_URLS = ['/auth/login', '/auth/refresh']
 
 /** Credential endpoints never trigger a token refresh; other /auth/ calls (profile, password) are authenticated. */
 export function isCredentialCall(url?: string): boolean {

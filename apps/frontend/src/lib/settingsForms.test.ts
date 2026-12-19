@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildPermissions, validatePasswordChange } from './settingsForms'
+import { buildPermissions, isGridLocked, newRolePayload, validatePasswordChange } from './settingsForms'
 
 describe('validatePasswordChange', () => {
   it('exige senha atual', () => {
@@ -22,5 +22,23 @@ describe('buildPermissions', () => {
     expect(p.estoque).toBe('edit')
     expect(p.produtos).toBe('none')
     expect(Object.keys(p)).toHaveLength(6)
+  })
+})
+
+describe('newRolePayload', () => {
+  it('perfil de administrador ignora o perfil base', () => {
+    expect(newRolePayload('  Gerente ', 'r-1', true)).toEqual({ name: 'Gerente', isAdmin: true })
+  })
+  it('perfil comum parte do perfil escolhido', () => {
+    expect(newRolePayload('Caixa', 'r-1', false)).toEqual({ name: 'Caixa', basedOn: 'r-1' })
+    expect(newRolePayload('Caixa', '', false)).toEqual({ name: 'Caixa', basedOn: undefined })
+  })
+})
+
+describe('isGridLocked', () => {
+  it('trava a grade de perfis de administrador e do sistema', () => {
+    expect(isGridLocked({ isAdmin: true, isSystem: false })).toBe(true)
+    expect(isGridLocked({ isAdmin: false, isSystem: true })).toBe(true)
+    expect(isGridLocked({ isAdmin: false, isSystem: false })).toBe(false)
   })
 })

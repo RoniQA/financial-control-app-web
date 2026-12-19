@@ -12,7 +12,7 @@ import { usePermissions } from '../../hooks/usePermissions'
 import { useAuthStore } from '../../stores/authStore'
 import { authService } from '../../services/authService'
 import { AREA_LABELS, LEVEL_LABELS, type Level, type Permissions } from '../../lib/permissions'
-import { AREAS, LEVELS, buildPermissions } from '../../lib/settingsForms'
+import { AREAS, LEVELS, buildPermissions, isGridLocked, newRolePayload } from '../../lib/settingsForms'
 
 export function RolesTab() {
   const { isAdmin } = usePermissions()
@@ -68,6 +68,7 @@ export function RolesTab() {
                     <td className="py-2 pr-4">
                       <span className="mr-2">{r.name}</span>
                       {r.isSystem && <Badge size="sm" variant="info">Sistema</Badge>}
+                      {r.isAdmin && !r.isSystem && <Badge size="sm" variant="info">Admin</Badge>}
                     </td>
                     <td className="py-2 pr-4">{r.userCount}</td>
                     <td className="py-2">
@@ -115,13 +116,14 @@ export function RolesTab() {
 function RoleGrid({ role, isMyRole, onClose }: { role: CompanyRole; isMyRole: boolean; onClose: () => void }) {
   const qc = useQueryClient()
   const readOnly = role.isSystem
+  const gridLocked = isGridLocked(role)
   const [draft, setDraft] = useState<Permissions>(() => buildPermissions(role.permissions))
   const [name, setName] = useState(role.name)
   const [description, setDescription] = useState(role.description ?? '')
 
   const save = useMutation({
     mutationFn: () => {
-      const input: UpdateRoleInput = { permissions: buildPermissions(draft) }
+      const input: UpdateRoleInput = gridLocked ? {} : { permissions: buildPermissions(draft) }
       if (name.trim() !== role.name) input.name = name.trim()
       if (description.trim() !== (role.description ?? '')) input.description = description.trim()
       return rolesService.update(role.id, input)
@@ -143,6 +145,9 @@ function RoleGrid({ role, isMyRole, onClose }: { role: CompanyRole; isMyRole: bo
         </div>
         {readOnly && (
           <p className="text-sm text-secondary-600">O perfil do sistema não pode ser alterado.</p>
+        )}
+        {role.isAdmin && !role.isSystem && (
+          <p className="text-sm text-secondary-600">Perfil de administrador: acesso total a todas as áreas, incluindo usuários e perfis.</p>
         )}
         {!readOnly && (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -174,7 +179,7 @@ function RoleGrid({ role, isMyRole, onClose }: { role: CompanyRole; isMyRole: bo
                       name={`perm-${role.id}-${area}`}
                       aria-label={`${AREA_LABELS[area]}: ${LEVEL_LABELS[l]}`}
                       checked={draft[area] === l}
-                      disabled={readOnly}
+                      disabled={gridLocked}
                       onChange={() => setDraft((d) => ({ ...d, [area]: l }))}
                     />
                   </td>
@@ -205,9 +210,10 @@ function NewRoleModal({
   const qc = useQueryClient()
   const [name, setName] = useState('')
   const [basedOn, setBasedOn] = useState('')
+  const [isAdmin, setIsAdmin] = useState(false)
 
   const create = useMutation({
-    mutationFn: () => rolesService.create({ name: name.trim(), basedOn: basedOn || undefined }),
+    mutationFn: () => rolesService.create(newRolePayload(name, basedOn, isAdmin)),
     onSuccess: (role) => {
       qc.invalidateQueries({ queryKey: ['roles'] })
       toast.success('Perfil criado')
@@ -228,14 +234,22 @@ function NewRoleModal({
         <Field label="Nome">
           <input required className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Partir de">
-          <select className={inputClass} value={basedOn} onChange={(e) => setBasedOn(e.target.value)}>
-            <option value="">Nenhum (tudo sem acesso)</option>
-            {roles.map((r) => (
-              <option key={r.id} value={r.id}>{r.name}</option>
-            ))}
-          </select>
-        </Field>
+        <label className="flex items-center gap-2 text-sm text-secondary-700 dark:text-dark-text">
+          <input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} />
+          Perfil de administrador (acesso total)
+        </label>
+        {isAdmin ? (
+          <p className="text-sm text-secondary-600">Acesso total a todas as áreas, incluindo usuários e perfis.</p>
+        ) : (
+          <Field label="Partir de">
+            <select className={inputClass} value={basedOn} onChange={(e) => setBasedOn(e.target.value)}>
+              <option value="">Nenhum (tudo sem acesso)</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>{r.name}</option>
+              ))}
+            </select>
+          </Field>
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button type="submit" loading={create.isPending}>Criar</Button>

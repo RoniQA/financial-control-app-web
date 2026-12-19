@@ -48,7 +48,6 @@ const CONTROLLERS = [
 // Public by design: they run before there is a user.
 const PUBLIC = new Set([
   'AuthController.login',
-  'AuthController.register',
   'AuthController.refresh',
 ]);
 

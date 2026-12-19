@@ -7,7 +7,6 @@ import type { Area } from './lib/permissions'
 
 import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
-import { RegisterPage } from './pages/RegisterPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ProductsPage } from './pages/ProductsPage'
 import { InventoryPage } from './pages/InventoryPage'
@@ -55,7 +54,6 @@ function App() {
   return (
     <Routes>
       <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
-      <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
       {protectedRoutes.map(({ path, element, area }) => (
         <Route key={path} path={path} element={<RequireAuth area={area}>{element}</RequireAuth>} />
       ))}

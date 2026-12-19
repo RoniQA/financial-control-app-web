@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsObject,
   IsOptional,
   IsString,
@@ -28,6 +29,14 @@ export class CreateRoleDto {
   @IsOptional()
   @IsString()
   basedOn?: string;
+
+  @ApiProperty({
+    required: false,
+    description: 'Perfil de administrador: acesso total; ignora basedOn e permissions',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isAdmin?: boolean;
 
   @ApiProperty({
     required: false,
