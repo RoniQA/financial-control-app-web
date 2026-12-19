@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'react-hot-toast'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../stores/authStore'
 import { authService } from '../services/authService'
 import { apiErrorMessage } from '../services/api'
@@ -102,15 +102,6 @@ export function LoginPage() {
             >
               {isLoading ? 'Entrando...' : 'Entrar'}
             </button>
-          </div>
-
-          <div className="text-center">
-            <p className="text-sm text-gray-600">
-              Não tem uma conta?{' '}
-              <Link to="/register" className="font-medium text-blue-600 hover:text-blue-500">
-                Cadastre-se aqui
-              </Link>
-            </p>
           </div>
         </form>
       </div>

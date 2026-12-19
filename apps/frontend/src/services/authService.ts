@@ -12,23 +12,9 @@ export interface LoginResponse {
   user: User
 }
 
-export interface RegisterRequest {
-  email: string
-  password: string
-  firstName: string
-  lastName: string
-  phone?: string
-  companyName?: string
-}
-
 export const authService = {
   login: async (data: LoginRequest): Promise<LoginResponse> => {
     const response = await api.post('/auth/login', data)
-    return response.data
-  },
-
-  register: async (data: RegisterRequest) => {
-    const response = await api.post('/auth/register', data)
     return response.data
   },
 
